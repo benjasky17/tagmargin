@@ -135,7 +135,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <h2>Inteligencia artificial</h2>
   <div class="group">
     <label>API key de Gemini<input id="key" type="password" autocomplete="off" placeholder="Pegar aquí"></label>
-    <label>Modelo<select id="modelo"><option value="gemini-2.5-flash-lite">Económico<option value="gemini-2.5-flash">Más preciso</select></label>
+    <label>Modelo<select id="modelo"><option value="gemini-3.5-flash-lite">Económico<option value="gemini-3.6-flash">Más preciso</select></label>
   </div>
   <p class="note">La key se guarda solo en este teléfono. Se obtiene gratis en aistudio.google.com/apikey. Las fotos de etiquetas se envían a Google para leerlas.</p>
   <p class="note">El modo claro u oscuro sigue el ajuste de tu teléfono.</p>
@@ -168,7 +168,7 @@ console.assert(JSON.stringify(calc(100, 7, 1000, 3000, 200000)) === JSON.stringi
 console.assert(luz(24.9) === 'red' && luz(25) === 'yel' && luz(45) === 'yel' && luz(45.1) === 'grn', 'luz');
 
 // ---- estado ----
-const cfg = Object.assign({ key: '', modelo: 'gemini-2.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '' }, load('tm_cfg', {}));
+const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '' }, load('tm_cfg', {}));
 let items = load('tm_items', []);
 let foto = '';
 const saveCfg = () => localStorage.setItem('tm_cfg', JSON.stringify(cfg));
@@ -188,6 +188,7 @@ document.querySelector('nav').onclick = e => {
 };
 for (const k of ['key', 'modelo', 'tax', 'envio', 'tc']) {
   $(k).value = cfg[k];
+  if (k === 'modelo' && !$(k).value) { $(k).selectedIndex = 0; cfg[k] = $(k).value; saveCfg() } // modelo guardado que Google ya retiró
   $(k).addEventListener('change', () => { cfg[k] = ['tax', 'envio', 'tc'].includes(k) ? num($(k).value) : $(k).value.trim(); saveCfg() });
 }
 

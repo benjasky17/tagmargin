@@ -52,6 +52,7 @@ button:disabled{opacity:.5}
 
 #q,select{width:100%;min-height:44px;padding:0 12px;margin-bottom:10px;font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:10px}
 select{font-size:.9rem}
+.group select{flex:1;width:auto;margin:0;padding:0;background:none;text-align:right;text-align-last:right;font-size:1rem}
 #list{list-style:none;padding:0}
 #list li{display:grid;grid-template-columns:56px 1fr auto;gap:8px 12px;align-items:center;padding:12px 16px}
 #list img,#list .ph{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg)}
@@ -134,7 +135,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <h2>Inteligencia artificial</h2>
   <div class="group">
     <label>API key de Gemini<input id="key" type="password" autocomplete="off" placeholder="Pegar aquí"></label>
-    <label>Modelo<input id="model" autocapitalize="none"></label>
+    <label>Modelo<select id="modelo"><option value="gemini-2.5-flash-lite">Económico<option value="gemini-2.5-flash">Más preciso</select></label>
   </div>
   <p class="note">La key se guarda solo en este teléfono. Se obtiene gratis en aistudio.google.com/apikey. Las fotos de etiquetas se envían a Google para leerlas.</p>
   <p class="note">El modo claro u oscuro sigue el ajuste de tu teléfono.</p>
@@ -167,7 +168,7 @@ console.assert(JSON.stringify(calc(100, 7, 1000, 3000, 200000)) === JSON.stringi
 console.assert(luz(24.9) === 'red' && luz(25) === 'yel' && luz(45) === 'yel' && luz(45.1) === 'grn', 'luz');
 
 // ---- estado ----
-const cfg = Object.assign({ key: '', model: 'gemini-flash-latest', tax: 7, envio: 3000, tc: 950, tcDia: '' }, load('tm_cfg', {}));
+const cfg = Object.assign({ key: '', modelo: 'gemini-2.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '' }, load('tm_cfg', {}));
 let items = load('tm_items', []);
 let foto = '';
 const saveCfg = () => localStorage.setItem('tm_cfg', JSON.stringify(cfg));
@@ -185,7 +186,7 @@ document.querySelector('nav').onclick = e => {
   scrollTo(0, 0);
   if (b.dataset.tab === 'inv') render();
 };
-for (const k of ['key', 'model', 'tax', 'envio', 'tc']) {
+for (const k of ['key', 'modelo', 'tax', 'envio', 'tc']) {
   $(k).value = cfg[k];
   $(k).addEventListener('change', () => { cfg[k] = ['tax', 'envio', 'tc'].includes(k) ? num($(k).value) : $(k).value.trim(); saveCfg() });
 }
@@ -218,7 +219,7 @@ for (const k of ['usd', 'tax', 'tc', 'envio', 'venta']) $(k).addEventListener('i
 // ---- IA (Gemini) ----
 async function gemini(parts, search) {
   if (!cfg.key) throw new Error('Falta la API key de Gemini. Agrégala en Ajustes.');
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.modelo)}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
     body: JSON.stringify({ contents: [{ parts }],
       ...(search ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: 'application/json' } }) })

@@ -1,0 +1,13 @@
+// Red primero, caché como respaldo sin conexión (solo la app y la librería de Excel; nunca las llamadas a APIs).
+const C = 'tagmargin-v1';
+const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.json', 'icon.svg', XLSX_URL]))));
+self.addEventListener('fetch', e => {
+  const u = e.request.url;
+  if (e.request.method !== 'GET' || !(u.startsWith(self.location.origin) || u === XLSX_URL)) return;
+  e.respondWith(fetch(e.request).then(r => {
+    const copy = r.clone();
+    caches.open(C).then(c => c.put(e.request, copy));
+    return r;
+  }).catch(() => caches.match(e.request)));
+});

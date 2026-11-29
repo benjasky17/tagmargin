@@ -53,19 +53,19 @@ button:disabled{opacity:.5}
 #q,select{width:100%;min-height:44px;padding:0 12px;margin-bottom:10px;font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:10px}
 select{font-size:.9rem}
 .group select{flex:1;width:auto;margin:0;padding:0;background:none;text-align:right;text-align-last:right;font-size:1rem}
-#list{list-style:none;padding:0}
-#list li{display:grid;grid-template-columns:56px 1fr auto;gap:8px 12px;align-items:center;padding:12px 16px}
-#list img,#list .ph{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg)}
-#list small{display:block;font-size:.8rem;color:var(--mut)}
-#list .r{text-align:right;font-variant-numeric:tabular-nums}
-#list .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
-#list .acts button{flex:1 1 auto;width:auto}
-#list img{cursor:zoom-in}
+.plist{list-style:none;padding:0}
+.plist li{display:grid;grid-template-columns:56px 1fr auto;gap:8px 12px;align-items:center;padding:12px 16px}
+.plist img,.plist .ph{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg)}
+.plist small{display:block;font-size:.8rem;color:var(--mut)}
+.plist .r{text-align:right;font-variant-numeric:tabular-nums}
+.plist .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+.plist .acts button{flex:1 1 auto;width:auto}
+.plist img{cursor:zoom-in}
 #inv.cli .priv{display:none}
 .group input[type=checkbox]{flex:none;width:26px;height:26px;margin-left:auto}
 dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:block;max-width:92vw;max-height:80vh;border-radius:12px}::backdrop{background:#000c}
-#list button{min-height:44px;margin:0;font-weight:400;font-size:.9rem;background:var(--bg)}
-#list .empty{display:block;color:var(--mut)}
+.plist button{min-height:44px;margin:0;font-weight:400;font-size:.9rem;background:var(--bg)}
+.plist .empty{display:block;color:var(--mut)}
 
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 @media (prefers-reduced-transparency:reduce){nav{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}}
@@ -91,6 +91,11 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <label>Color<input id="color" placeholder="Negro"></label>
     <label>SKU / UPC<input id="sku" placeholder="Opcional" autocapitalize="characters"></label>
     <label>Precio etiqueta (USD)<input id="msrp" inputmode="decimal" placeholder="0"></label>
+  </div>
+
+  <div id="cand" hidden>
+    <h2>¿Ya está en tu inventario?</h2>
+    <ul id="candList" class="group plist" style="max-height:60vh;overflow:auto"></ul>
   </div>
 
   <h2>Costo</h2>
@@ -127,16 +132,15 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <div>Venta proyectada<output id="sVen"></output></div>
     <div><b>Ganancia neta</b><output id="sGan" style="font-weight:700"></output></div>
   </div>
-  <input id="q" type="search" placeholder="Buscar marca, prenda o SKU" aria-label="Buscar">
+  <input id="q" type="search" placeholder="Buscar marca, prenda, código o SKU" aria-label="Buscar">
   <div class="row">
     <select id="fMarca" aria-label="Filtrar por marca"></select>
-    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Solicitada<option>En puesto<option>Vendido</select>
+    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Solicitada<option>En puesto<option>Vendido<option>No disponible</select>
   </div>
-  <ul id="list" class="group"></ul>
+  <ul id="list" class="group plist"></ul>
   <p id="invMsg" role="status"></p>
   <div class="row priv"><button id="xlsxBtn">Exportar Excel</button><button id="csvBtn">Exportar CSV</button></div>
-  <label class="btn priv">Importar Excel o CSV<input id="imp" class="vh" type="file" accept=".xlsx,.xls,.csv"></label>
-  <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
+  <label class="btn priv">Importar Excel o CSV<input id="imp" class="vh" type="file" accept=".xlsx,.xls,.csv,.json"></label>
 </section>
 
 <section id="cfg" class="tab">
@@ -157,6 +161,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
 </section>
 </main>
 
+<dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
 <nav aria-label="Secciones">
   <button data-tab="scan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9 4 7.5 6H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.500L15 4H9zm3 4.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>Escanear</button>
   <button data-tab="inv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.500h16v3H4zM4 16h16v3H4z"/></svg>Inventario</button>
@@ -177,21 +182,26 @@ function calc(usd, taxPct, tc, envio, venta) {
   const ganancia = venta - costo;
   return { costo, ganancia, margen: venta > 0 ? ganancia / venta * 100 : 0 }; // margen sobre precio de venta
 }
+// Prendas importadas traen el costo directo en pesos (usd = 0): se respeta ese costo.
+const fin = it => Object.assign(it, it.usd > 0 ? calc(it.usd, it.tax, it.tc, it.envio, it.venta)
+  : { ganancia: it.venta - it.costo, margen: it.venta > 0 ? (it.venta - it.costo) / it.venta * 100 : 0 });
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 const luz = m => m < 25 ? 'red' : m <= 45 ? 'yel' : 'grn';
 const LUZ = { red: 'Margen bajo', yel: 'Margen aceptable', grn: 'Buen margen' };
 console.assert(JSON.stringify(calc(100, 7, 1000, 3000, 200000)) === JSON.stringify({ costo: 110000, ganancia: 90000, margen: 45 }), 'calc');
+console.assert(fin({ usd: 0, costo: 70000, venta: 100000 }).margen === 30 && fin({ usd: 100, tax: 7, tc: 1000, envio: 3000, venta: 200000 }).costo === 110000, 'fin');
 console.assert(luz(24.9) === 'red' && luz(25) === 'yel' && luz(45) === 'yel' && luz(45.1) === 'grn', 'luz');
 
 // ---- estado ----
 const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '', nombre: '', wsp: '', cli: false }, load('tm_cfg', {}));
-let items = load('tm_items', []);
+let items = [];
 let foto = '';
 const saveCfg = () => localStorage.setItem('tm_cfg', JSON.stringify(cfg));
-// shortcut: localStorage (~5 MB, unas 100 prendas con foto); se reemplaza al pasar el inventario a la nube
-function saveItems() {
-  try { localStorage.setItem('tm_items', JSON.stringify(items)); return true }
-  catch { alert('El almacenamiento está lleno. Exporta a Excel y borra prendas antiguas.'); return false }
-}
+// Inventario en IndexedDB (localStorage se llenaba con ~100 fotos). Vive solo en este teléfono hasta pasar a la nube.
+const db = new Promise((res, rej) => { const r = indexedDB.open('tagmargin', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) });
+const kv = (mode, fn) => db.then(d => new Promise((res, rej) => { const q = fn(d.transaction('kv', mode).objectStore('kv')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error) }));
+const saveItems = () => kv('readwrite', st => st.put(items, 'items')).catch(() => alert('No se pudo guardar el inventario en este teléfono. Exporta a Excel como respaldo.'));
+kv('readonly', st => st.get('items')).then(v => { items = v || load('tm_items', []); if (!v && items.length) saveItems() }, () => { items = load('tm_items', []) }).then(() => { render(); candidatos() });
 
 // ---- pestañas y ajustes ----
 document.querySelector('nav').onclick = e => {
@@ -269,7 +279,7 @@ async function onPhoto(e) {
       if (d[k] != null) $(id).value = d[k];
     if (!$('usd').value && d.msrp_usd) $('usd').value = d.msrp_usd;
     $('msg').textContent = 'Etiqueta leída con IA. Revisa los datos y corrige el precio pagado.';
-    recalc();
+    recalc(); candidatos();
   } catch (err) { $('msg').textContent = err.message + ' Puedes llenar los datos a mano.' }
 }
 $('cam').onchange = $('gal').onchange = onPhoto;
@@ -294,36 +304,58 @@ $('saveBtn').onclick = () => {
   const r = recalc(), it = { id: Date.now(), fecha: new Date().toISOString().slice(0, 10), foto, estado: 'En stock',
     usd: num($('usd').value), tax: num($('tax').value), tc: num($('tc').value), envio: num($('envio').value), venta: num($('venta').value), msrp: num($('msrp').value), ...r };
   for (const k of ['marca', 'tipo', 'talla', 'color', 'sku']) it[k] = $(k).value.trim();
-  items.unshift(it);
-  if (!saveItems()) { items.shift(); return }
-  for (const k of ['marca', 'tipo', 'talla', 'color', 'sku', 'msrp', 'usd', 'venta']) $(k).value = '';
-  foto = ''; $('prev').hidden = true; $('nota').textContent = ''; recalc();
-  $('msg').textContent = 'Guardado en inventario.'; scrollTo(0, 0);
+  items.unshift(it); saveItems(); limpiar('Guardado en inventario.');
 };
+function limpiar(texto) {
+  for (const k of ['marca', 'tipo', 'talla', 'color', 'sku', 'msrp', 'usd', 'venta']) $(k).value = '';
+  foto = ''; $('prev').hidden = true; $('nota').textContent = ''; recalc(); candidatos();
+  $('msg').textContent = texto; scrollTo(0, 0);
+}
+
+// ---- enlazar una etiqueta escaneada con una prenda que ya está en el inventario (le agrega SKU, color y precio de etiqueta)
+const fotoHtml = i => i.foto ? `<img src="${esc(i.foto)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>';
+function candidatos() {
+  const m = norm($('marca').value), t = norm($('talla').value);
+  let c = m ? items.filter(i => !i.sku && norm(i.marca) && (norm(i.marca).includes(m) || m.includes(norm(i.marca)))) : [];
+  if (t && c.some(i => norm(i.talla) === t)) c = c.filter(i => norm(i.talla) === t);
+  $('cand').hidden = !c.length;
+  $('candList').innerHTML = c.map(i => `<li>${fotoHtml(i)}
+    <div><b>${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero].filter(Boolean).join(' · '))}</small></div>
+    <div class="acts"><button data-id="${i.id}">Enlazar etiqueta con esta prenda</button></div></li>`).join('');
+}
+for (const k of ['marca', 'talla']) $(k).addEventListener('input', candidatos);
+$('candList').onclick = e => {
+  const it = items.find(x => x.id == e.target.dataset.id); if (!it) return;
+  if (!$('sku').value.trim()) { $('msg').textContent = 'Falta el SKU de la etiqueta. Escríbelo y vuelve a enlazar.'; $('msg').scrollIntoView({ block: 'center' }); return }
+  it.sku = $('sku').value.trim(); it.color ||= $('color').value.trim(); it.msrp ||= num($('msrp').value);
+  if (num($('venta').value) > 0) it.venta = Math.round(num($('venta').value));
+  fin(it); saveItems(); limpiar(`SKU ${it.sku} agregado a ${it.codigo || it.tipo}.`);
+};
+document.addEventListener('click', e => { if (e.target.matches('.plist img')) { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } });
 
 function render() {
   const q = $('q').value.toLowerCase(), fe = $('fEstado').value, fm = $('fMarca').value;
   const marcas = [...new Set(items.map(i => i.marca).filter(Boolean))].sort();
   $('fMarca').innerHTML = '<option value="">Todas las marcas' + marcas.map(m => `<option${m === fm ? ' selected' : ''}>${esc(m)}`).join('');
-  const v = items.filter(i => (!fm || i.marca === fm) && (!fe || i.estado === fe) && (!q || `${i.marca} ${i.tipo} ${i.sku} ${i.color}`.toLowerCase().includes(q)));
+  const v = items.filter(i => (!fm || i.marca === fm) && (!fe || i.estado === fe) && (!q || `${i.marca} ${i.tipo} ${i.sku} ${i.color} ${i.codigo} ${i.genero} ${i.talla}`.toLowerCase().includes(q)));
   const sum = k => v.reduce((a, i) => a + i[k], 0);
   $('sInv').textContent = clp(sum('costo')); $('sVen').textContent = clp(sum('venta')); $('sGan').textContent = clp(sum('ganancia'));
   $('list').innerHTML = v.map(i => `<li>
-    ${i.foto ? `<img src="${esc(i.foto)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>'}
-    <div><b>${esc(i.marca)} ${esc(i.tipo)}</b><small>${esc([i.talla, i.color, i.sku].filter(Boolean).join(' · '))}</small>
+    ${fotoHtml(i)}
+    <div><b>${esc(i.marca)} ${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero, i.color, i.sku && 'SKU ' + i.sku].filter(Boolean).join(' · '))}</small>
       <small><b>${clp(i.venta)}</b> · ${esc(i.estado)}${i.estado === 'Solicitada' && i.pedidoPor ? ' por ' + esc(i.pedidoPor) : ''}</small>
+      ${i.original > i.venta ? `<small>Precio original ${clp(i.original)}</small>` : ''}
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
-    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
+    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="pre" data-id="${i.id}" class="priv">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
 // Flujo del puesto: En stock → Solicitada (aviso por WhatsApp) → En puesto → Vendido
 const ACC = { 'En stock': [['sol', 'Solicitar'], ['ven', 'Marcar vendida']], 'Solicitada': [['ent', 'Marcar entregada'], ['stk', 'Cancelar solicitud']],
-  'En puesto': [['ven', 'Marcar vendida'], ['stk', 'Volver a stock']], 'Vendido': [['stk', 'Volver a stock']] };
+  'En puesto': [['ven', 'Marcar vendida'], ['stk', 'Volver a stock']], 'Vendido': [['stk', 'Volver a stock']], 'No disponible': [['stk', 'Volver a stock']] };
 const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En stock' };
 $('list').onclick = e => {
-  if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal(); return }
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
   if (act === 'sol') {
@@ -335,6 +367,7 @@ $('list').onclick = e => {
     window.open(url, '_blank') || (location.href = url);
   }
   if (NUEVO[act]) it.estado = NUEVO[act];
+  else if (act === 'pre') { const v = num(prompt('Precio de venta en pesos', Math.round(it.venta))); if (!(v > 0)) return; it.venta = Math.round(v); fin(it) }
   else if (act === 'del' && confirm('¿Borrar esta prenda? No se puede deshacer.')) items.splice(i, 1);
   else return;
   saveItems(); render();
@@ -344,10 +377,10 @@ $('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);
 $('cli').onchange = () => { cfg.cli = $('cli').checked; saveCfg(); $('inv').classList.toggle('cli', cfg.cli) };
 
 // ---- Excel ----
-const COLS = [['Fecha', 'fecha'], ['Estado', 'estado'], ['Marca', 'marca'], ['Prenda', 'tipo'], ['Talla', 'talla'], ['Color', 'color'], ['SKU', 'sku'],
+const COLS = [['Fecha', 'fecha'], ['Estado', 'estado'], ['Código', 'codigo'], ['Marca', 'marca'], ['Prenda', 'tipo'], ['Talla', 'talla'], ['Género', 'genero'], ['Color', 'color'], ['SKU', 'sku'], ['Original CLP', 'original'],
   ['MSRP USD', 'msrp'], ['Pagado USD', 'usd'], ['Tax %', 'tax'], ['Dólar CLP', 'tc'], ['Envío CLP', 'envio'],
   ['Costo total CLP', 'costo'], ['Venta CLP', 'venta'], ['Ganancia CLP', 'ganancia'], ['Margen %', 'margen']];
-const NUMS = ['msrp', 'usd', 'tax', 'tc', 'envio', 'costo', 'venta', 'ganancia', 'margen'];
+const NUMS = ['original', 'msrp', 'usd', 'tax', 'tc', 'envio', 'costo', 'venta', 'ganancia', 'margen'];
 function exportar(ext) {
   const rows = items.map(i => Object.fromEntries(COLS.map(([h, k]) => [h, NUMS.includes(k) ? Math.round(i[k] * 100) / 100 : i[k]])));
   const wb = XLSX.utils.book_new();
@@ -359,18 +392,20 @@ $('csvBtn').onclick = () => exportar('csv');
 $('imp').onchange = async e => {
   const f = e.target.files[0], say = t => $('invMsg').textContent = t; e.target.value = ''; if (!f) return;
   try {
-    const wb = XLSX.read(await f.arrayBuffer(), { raw: true }); // raw: no convertir fechas de CSV
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-    const nuevos = rows.map((r, n) => {
-      const it = { id: Date.now() + n, foto: '' };
-      for (const [h, k] of COLS) it[k] = NUMS.includes(k) ? num(r[h]) : String(r[h] ?? '').trim();
+    const json = /\.json$/i.test(f.name); // archivo de TagMargin con fotos; Excel y CSV no llevan fotos
+    let rows;
+    if (json) rows = JSON.parse(await f.text());
+    else { const wb = XLSX.read(await f.arrayBuffer(), { raw: true }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]) } // raw: no convertir fechas de CSV
+    if (!Array.isArray(rows)) throw 0;
+    const refs = new Set(items.map(i => i.ref).filter(Boolean)); // no duplicar si se importa dos veces
+    const nuevos = rows.filter(r => r && !(r.ref && refs.has(r.ref))).map((r, n) => {
+      const it = { id: Date.now() + n, ref: r.ref ? String(r.ref) : undefined, foto: json && String(r.foto || '').startsWith('data:image/') ? r.foto : '' };
+      for (const [h, k] of COLS) { const v = json ? r[k] : r[h]; it[k] = NUMS.includes(k) ? num(v) : String(v ?? '').trim() }
       it.estado = ACC[it.estado] ? it.estado : 'En stock';
-      return Object.assign(it, calc(it.usd, it.tax, it.tc, it.envio, it.venta)); // recalcula, no confía en la planilla
+      return fin(it);
     }).filter(i => i.marca || i.tipo);
-    if (!nuevos.length) return say('No se encontraron prendas. La planilla debe usar las columnas del Excel exportado: Marca, Prenda, Pagado USD, Venta CLP…');
-    const antes = items; items = [...nuevos, ...items];
-    if (!saveItems()) { items = antes; return }
-    render(); say(`${nuevos.length} prendas importadas.`);
+    if (!nuevos.length) return say(rows.length ? 'Esas prendas ya estaban importadas.' : 'No se encontraron prendas. La planilla debe usar las columnas del Excel exportado: Marca, Prenda, Costo total CLP, Venta CLP…');
+    items = [...nuevos, ...items]; saveItems(); render(); say(`${nuevos.length} prendas importadas.`);
   } catch { say('No se pudo leer el archivo. Debe ser .xlsx o .csv.') }
 };
 

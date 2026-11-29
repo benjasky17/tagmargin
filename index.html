@@ -58,7 +58,12 @@ select{font-size:.9rem}
 #list img,#list .ph{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg)}
 #list small{display:block;font-size:.8rem;color:var(--mut)}
 #list .r{text-align:right;font-variant-numeric:tabular-nums}
-#list .acts{grid-column:1/-1;display:flex;gap:10px}
+#list .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+#list .acts button{flex:1 1 auto;width:auto}
+#list img{cursor:zoom-in}
+#inv.cli .priv{display:none}
+.group input[type=checkbox]{flex:none;width:26px;height:26px;margin-left:auto}
+dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:block;max-width:92vw;max-height:80vh;border-radius:12px}::backdrop{background:#000c}
 #list button{min-height:44px;margin:0;font-weight:400;font-size:.9rem;background:var(--bg)}
 #list .empty{display:block;color:var(--mut)}
 
@@ -115,6 +120,9 @@ nav svg{width:26px;height:26px;fill:currentColor}
 <section id="inv" class="tab">
   <h1>Inventario</h1>
   <div class="group">
+    <label>Modo cliente (oculta costos)<input id="cli" type="checkbox"></label>
+  </div>
+  <div class="group priv">
     <div>Invertido<output id="sInv"></output></div>
     <div>Venta proyectada<output id="sVen"></output></div>
     <div><b>Ganancia neta</b><output id="sGan" style="font-weight:700"></output></div>
@@ -122,16 +130,23 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <input id="q" type="search" placeholder="Buscar marca, prenda o SKU" aria-label="Buscar">
   <div class="row">
     <select id="fMarca" aria-label="Filtrar por marca"></select>
-    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Vendido</select>
+    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Solicitada<option>En puesto<option>Vendido</select>
   </div>
   <ul id="list" class="group"></ul>
-  <div class="row"><button id="xlsxBtn">Exportar Excel</button><button id="csvBtn">Exportar CSV</button></div>
-  <label class="btn">Importar Excel o CSV<input id="imp" class="vh" type="file" accept=".xlsx,.xls,.csv"></label>
   <p id="invMsg" role="status"></p>
+  <div class="row priv"><button id="xlsxBtn">Exportar Excel</button><button id="csvBtn">Exportar CSV</button></div>
+  <label class="btn priv">Importar Excel o CSV<input id="imp" class="vh" type="file" accept=".xlsx,.xls,.csv"></label>
+  <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
 </section>
 
 <section id="cfg" class="tab">
   <h1>Ajustes</h1>
+  <h2>Equipo</h2>
+  <div class="group">
+    <label>Tu nombre<input id="nombre" placeholder="Raúl" autocapitalize="words"></label>
+    <label>WhatsApp para solicitudes<input id="wsp" type="tel" placeholder="56912345678"></label>
+  </div>
+  <p class="note">"Solicitar" en el inventario abre WhatsApp hacia ese número con los datos de la prenda. Escríbelo con código de país, sin + ni espacios.</p>
   <h2>Inteligencia artificial</h2>
   <div class="group">
     <label>API key de Gemini<input id="key" type="password" autocomplete="off" placeholder="Pegar aquí"></label>
@@ -168,11 +183,11 @@ console.assert(JSON.stringify(calc(100, 7, 1000, 3000, 200000)) === JSON.stringi
 console.assert(luz(24.9) === 'red' && luz(25) === 'yel' && luz(45) === 'yel' && luz(45.1) === 'grn', 'luz');
 
 // ---- estado ----
-const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '' }, load('tm_cfg', {}));
+const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '', nombre: '', wsp: '', cli: false }, load('tm_cfg', {}));
 let items = load('tm_items', []);
 let foto = '';
 const saveCfg = () => localStorage.setItem('tm_cfg', JSON.stringify(cfg));
-// shortcut: localStorage (~5 MB, unas 400 prendas con miniatura); pasar a IndexedDB si se llena
+// shortcut: localStorage (~5 MB, unas 100 prendas con foto); se reemplaza al pasar el inventario a la nube
 function saveItems() {
   try { localStorage.setItem('tm_items', JSON.stringify(items)); return true }
   catch { alert('El almacenamiento está lleno. Exporta a Excel y borra prendas antiguas.'); return false }
@@ -186,7 +201,7 @@ document.querySelector('nav').onclick = e => {
   scrollTo(0, 0);
   if (b.dataset.tab === 'inv') render();
 };
-for (const k of ['key', 'modelo', 'tax', 'envio', 'tc']) {
+for (const k of ['key', 'modelo', 'tax', 'envio', 'tc', 'nombre', 'wsp']) {
   $(k).value = cfg[k];
   if (k === 'modelo' && !$(k).value) { $(k).selectedIndex = 0; cfg[k] = $(k).value; saveCfg() } // modelo guardado que Google ya retiró
   $(k).addEventListener('change', () => { cfg[k] = ['tax', 'envio', 'tc'].includes(k) ? num($(k).value) : $(k).value.trim(); saveCfg() });
@@ -243,7 +258,7 @@ async function onPhoto(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const img = new Image(); img.src = URL.createObjectURL(f);
   try { await img.decode() } catch { $('msg').textContent = 'No se pudo leer la imagen. Prueba con otra foto.'; return }
-  foto = resize(img, 160, .6);
+  foto = resize(img, 480, .7); // se muestra a clientes, no solo miniatura
   $('prev').src = foto; $('prev').hidden = false;
   $('msg').textContent = 'Leyendo etiqueta…';
   try {
@@ -294,21 +309,39 @@ function render() {
   const sum = k => v.reduce((a, i) => a + i[k], 0);
   $('sInv').textContent = clp(sum('costo')); $('sVen').textContent = clp(sum('venta')); $('sGan').textContent = clp(sum('ganancia'));
   $('list').innerHTML = v.map(i => `<li>
-    ${i.foto ? `<img src="${esc(i.foto)}" alt="">` : '<span class="ph"></span>'}
+    ${i.foto ? `<img src="${esc(i.foto)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>'}
     <div><b>${esc(i.marca)} ${esc(i.tipo)}</b><small>${esc([i.talla, i.color, i.sku].filter(Boolean).join(' · '))}</small>
-      <small>${esc(i.fecha)} · ${clp(i.costo)} → ${clp(i.venta)}${i.estado === 'Vendido' ? ' · Vendido' : ''}</small></div>
-    <div class="r"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
-    <div class="acts"><button data-act="est" data-id="${i.id}">${i.estado === 'Vendido' ? 'Volver a stock' : 'Marcar vendida'}</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div>
+      <small><b>${clp(i.venta)}</b> · ${esc(i.estado)}${i.estado === 'Solicitada' && i.pedidoPor ? ' por ' + esc(i.pedidoPor) : ''}</small>
+      <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}</small></div>
+    <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
+    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
+// Flujo del puesto: En stock → Solicitada (aviso por WhatsApp) → En puesto → Vendido
+const ACC = { 'En stock': [['sol', 'Solicitar'], ['ven', 'Marcar vendida']], 'Solicitada': [['ent', 'Marcar entregada'], ['stk', 'Cancelar solicitud']],
+  'En puesto': [['ven', 'Marcar vendida'], ['stk', 'Volver a stock']], 'Vendido': [['stk', 'Volver a stock']] };
+const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En stock' };
 $('list').onclick = e => {
+  if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal(); return }
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
-  if (act === 'est') items[i].estado = items[i].estado === 'Vendido' ? 'En stock' : 'Vendido';
+  const it = items[i]; $('invMsg').textContent = '';
+  if (act === 'sol') {
+    const tel = String(cfg.wsp).replace(/\D/g, '');
+    if (!tel) { $('invMsg').textContent = 'Falta el WhatsApp para solicitudes. Agrégalo en Ajustes.'; $('invMsg').scrollIntoView({ block: 'center' }); return }
+    it.pedidoPor = cfg.nombre;
+    const msg = `${cfg.nombre || 'El puesto'} solicita una prenda para el puesto:\n${it.marca} ${it.tipo}\n${[it.talla && 'Talla ' + it.talla, it.color, it.sku && 'SKU ' + it.sku].filter(Boolean).join(' · ')}`;
+    const url = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank') || (location.href = url);
+  }
+  if (NUEVO[act]) it.estado = NUEVO[act];
   else if (act === 'del' && confirm('¿Borrar esta prenda? No se puede deshacer.')) items.splice(i, 1);
   else return;
   saveItems(); render();
 };
+$('zoom').onclick = () => $('zoom').close();
+$('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);
+$('cli').onchange = () => { cfg.cli = $('cli').checked; saveCfg(); $('inv').classList.toggle('cli', cfg.cli) };
 
 // ---- Excel ----
 const COLS = [['Fecha', 'fecha'], ['Estado', 'estado'], ['Marca', 'marca'], ['Prenda', 'tipo'], ['Talla', 'talla'], ['Color', 'color'], ['SKU', 'sku'],
@@ -331,7 +364,7 @@ $('imp').onchange = async e => {
     const nuevos = rows.map((r, n) => {
       const it = { id: Date.now() + n, foto: '' };
       for (const [h, k] of COLS) it[k] = NUMS.includes(k) ? num(r[h]) : String(r[h] ?? '').trim();
-      it.estado = it.estado === 'Vendido' ? 'Vendido' : 'En stock';
+      it.estado = ACC[it.estado] ? it.estado : 'En stock';
       return Object.assign(it, calc(it.usd, it.tax, it.tc, it.envio, it.venta)); // recalcula, no confía en la planilla
     }).filter(i => i.marca || i.tipo);
     if (!nuevos.length) return say('No se encontraron prendas. La planilla debe usar las columnas del Excel exportado: Marca, Prenda, Pagado USD, Venta CLP…');

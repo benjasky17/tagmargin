@@ -34,12 +34,13 @@ dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:bloc
 <body>
 <main>
   <h1>Marquitas</h1>
-  <p>Ropa de marca original. Cuéntanos el código de lo que te guste.</p>
+  <p>Ropa de marca original. Cuéntanos el código de lo que te guste; lo que está en bodega te lo traemos.</p>
   <input id="q" type="search" placeholder="Buscar prenda" aria-label="Buscar prenda">
   <div class="row">
     <select id="fMarca" aria-label="Filtrar por marca"><option value="">Todas las marcas</select>
     <select id="fGen" aria-label="Filtrar por género"><option value="">Hombre y mujer<option>Hombre<option>Mujer</select>
   </div>
+  <select id="fDonde" aria-label="Filtrar por disponibilidad"><option value="">En tienda y en bodega<option value="t">En tienda ahora<option value="b">En bodega (por encargo)</select>
   <p id="msg" role="status">Cargando catálogo…</p>
   <ul id="grid"></ul>
 </main>
@@ -56,8 +57,8 @@ let prendas = [], pidiendo = false;
 const fotos = new Map(); // id → data URL, o '' si no tiene
 
 const visibles = () => {
-  const q = $('q').value.toLowerCase(), m = $('fMarca').value, g = $('fGen').value;
-  return prendas.filter(p => (!m || p.marca === m) && (!g || p.genero === g) && (!q || `${p.marca} ${p.tipo} ${p.codigo} ${p.color} ${p.talla}`.toLowerCase().includes(q)));
+  const q = $('q').value.toLowerCase(), m = $('fMarca').value, g = $('fGen').value, d = $('fDonde').value;
+  return prendas.filter(p => (!d || (d === 't') === !!p.tienda) && (!m || p.marca === m) && (!g || p.genero === g) && (!q || `${p.marca} ${p.tipo} ${p.codigo} ${p.color} ${p.talla}`.toLowerCase().includes(q)));
 };
 const fotoHtml = p => fotos.get(p.id) ? `<img src="${esc(fotos.get(p.id))}" alt="Ampliar foto de ${esc(p.tipo)}">` : '<span class="ph"></span>';
 function render() {
@@ -66,6 +67,7 @@ function render() {
   $('grid').innerHTML = v.map(p => `<li data-id="${esc(p.id)}">${fotoHtml(p)}<div>
     <b>${esc(p.marca)}</b><span>${esc(p.tipo)}</span>
     <small>${esc([p.talla && 'Talla ' + p.talla, p.genero, p.codigo && 'Código ' + p.codigo].filter(Boolean).join(' · '))}</small>
+    ${p.tienda == null ? '' : `<small>${p.tienda ? 'En tienda ahora' : 'En bodega · por encargo'}</small>`}
     <span class="precio">${clp(p.venta)}</span>${p.original > p.venta ? `<s>Antes ${clp(p.original)}</s>` : ''}</div></li>`).join('');
   cargarFotos();
 }
@@ -82,7 +84,7 @@ async function cargarFotos() {
   } catch {} // sin conexión: quedan los recuadros vacíos
   pidiendo = false;
 }
-for (const id of ['q', 'fMarca', 'fGen']) $(id).addEventListener('input', render);
+for (const id of ['q', 'fMarca', 'fGen', 'fDonde']) $(id).addEventListener('input', render);
 $('grid').onclick = e => { if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } };
 $('zoom').onclick = () => $('zoom').close();
 
@@ -91,6 +93,7 @@ rpc('catalogo').then(r => {
   const marcas = [...new Set(prendas.map(p => p.marca).filter(Boolean))].sort();
   $('fMarca').innerHTML += marcas.map(m => `<option>${esc(m)}`).join('');
   const pedida = (new URLSearchParams(location.search).get('marca') || '').toLowerCase(); // enlace ya filtrado: catalogo.html?marca=Armani
+  $('fDonde').value = { tienda: 't', bodega: 'b' }[new URLSearchParams(location.search).get('donde')] || '';
   if (pedida) $('fMarca').value = marcas.find(m => m.toLowerCase().includes(pedida)) || '';
   render();
 }).catch(() => { $('msg').textContent = 'No se pudo cargar el catálogo. Revisa tu conexión y recarga la página.' });

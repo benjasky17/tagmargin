@@ -41,3 +41,19 @@ language sql stable security definer set search_path = '' as $$
   where p.id = any(ids) and p.foto is not null and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') $$;
 
 grant execute on function public.catalogo(), public.catalogo_fotos(text[]) to anon, authenticated;
+
+-- ===== Parte 3 (30/11/2026): equipo con nombre y WhatsApp, y catálogo con tienda/bodega =====
+alter table public.equipo add column nombre text, add column whatsapp text;
+create policy "el equipo se ve" on public.equipo for select to authenticated using (public.es_equipo());
+create policy "cada uno edita lo suyo" on public.equipo for update to authenticated
+  using (email = auth.jwt() ->> 'email') with check (email = auth.jwt() ->> 'email');
+grant select on public.equipo to authenticated;
+grant update (nombre, whatsapp) on public.equipo to authenticated; -- nadie cambia correos por la API
+
+drop function public.catalogo();
+create function public.catalogo() returns table (id text, codigo text, marca text, tipo text, talla text, genero text, color text, venta numeric, original numeric, tienda boolean)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.datos->>'codigo', p.datos->>'marca', p.datos->>'tipo', p.datos->>'talla', p.datos->>'genero', p.datos->>'color',
+         (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric, p.datos->>'estado' = 'En puesto'
+  from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') $$;
+grant execute on function public.catalogo() to anon, authenticated;

@@ -62,7 +62,11 @@ select{font-size:.9rem}
 .plist .acts button{flex:1 1 auto;width:auto}
 .plist img{cursor:zoom-in}
 .precio{font-size:1.5rem}
-#fotos{width:min(92vw,480px);max-width:none;padding:16px;border-radius:16px;background:var(--bg);color:var(--fg)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;margin-bottom:10px;background:var(--card);border-radius:10px}
+.seg button{min-height:40px;margin:0;padding:4px;border-radius:8px;background:none;font-weight:400;font-size:.9rem}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--bg);font-weight:600}
+.mas{grid-column:1/-1}.mas summary{display:flex;align-items:center;min-height:44px;color:var(--mut);font-size:.9rem;cursor:pointer}
+.hoja{width:min(92vw,480px);max-width:none;padding:16px;border-radius:16px;background:var(--bg);color:var(--fg)}
 .tile{flex-direction:column;gap:8px;padding:10px;font-weight:400;font-size:.8rem}
 .tile img{width:100%;max-width:none;max-height:none;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--bg)}
 .tile img:not([src]){visibility:hidden}
@@ -136,10 +140,13 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <div>Venta proyectada<output id="sVen"></output></div>
     <div><b>Ganancia neta</b><output id="sGan" style="font-weight:700"></output></div>
   </div>
+  <div class="seg" id="seg" role="group" aria-label="Dónde está la prenda">
+    <button data-ub="" aria-pressed="true">Todo</button><button data-ub="t" aria-pressed="false">Tienda</button><button data-ub="b" aria-pressed="false">Bodega</button>
+  </div>
   <input id="q" type="search" placeholder="Buscar marca, prenda, código o SKU" aria-label="Buscar">
   <div class="row">
     <select id="fMarca" aria-label="Filtrar por marca"></select>
-    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Solicitada<option>En puesto<option>Vendido<option>No disponible</select>
+    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option value="En stock">En bodega<option>Solicitada<option value="En puesto">En tienda<option>Vendido<option>No disponible</select>
   </div>
   <button id="catBtn" hidden>Compartir catálogo con un cliente</button>
   <ul id="list" class="group plist"></ul>
@@ -162,9 +169,9 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <h2>Equipo</h2>
   <div class="group">
     <label>Tu nombre<input id="nombre" placeholder="Raúl" autocapitalize="words"></label>
-    <label>WhatsApp para solicitudes<input id="wsp" type="tel" placeholder="56912345678"></label>
+    <label>Tu WhatsApp<input id="miWsp" type="tel" placeholder="56912345678"></label>
   </div>
-  <p class="note">"Solicitar" en el inventario abre WhatsApp hacia ese número con los datos de la prenda. Escríbelo con código de país, sin + ni espacios.</p>
+  <p class="note">Tu nombre y tu WhatsApp los ve el equipo: así pueden elegirte al tocar "Solicitar". Escribe el número con código de país, sin + ni espacios.</p>
   <h2>Inteligencia artificial</h2>
   <div class="group">
     <label>API key de Gemini<input id="key" type="password" autocomplete="off" placeholder="Pegar aquí"></label>
@@ -176,7 +183,12 @@ nav svg{width:26px;height:26px;fill:currentColor}
 </main>
 
 <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
-<dialog id="fotos" aria-labelledby="fotosT">
+<dialog id="pedir" class="hoja" aria-labelledby="pedirT">
+  <h2 id="pedirT" style="margin-left:0">¿A quién se la pides?</h2>
+  <div id="pedirOps"></div>
+  <button id="pedirNo">Cancelar</button>
+</dialog>
+<dialog id="fotos" class="hoja" aria-labelledby="fotosT">
   <h2 id="fotosT" style="margin-left:0"></h2>
   <div class="row">
     <label class="btn tile"><img id="fPrenda" alt=""><span>Cambiar foto de la prenda</span><input class="vh" type="file" accept="image/*" data-campo="foto"></label>
@@ -210,6 +222,8 @@ function calc(usd, taxPct, tc, envio, venta) {
 const fin = it => Object.assign(it, it.usd > 0 ? calc(it.usd, it.tax, it.tc, it.envio, it.venta)
   : { ganancia: it.venta - it.costo, margen: it.venta > 0 ? (it.venta - it.costo) / it.venta * 100 : 0 });
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+// "En stock" y "En puesto" son los valores guardados; en pantalla se llaman bodega (la casa) y tienda (el puesto).
+const ETQ = { 'En stock': 'En bodega', 'En puesto': 'En tienda' }, etq = e => ETQ[e] || e;
 const luz = m => m < 25 ? 'red' : m <= 45 ? 'yel' : 'grn';
 const LUZ = { red: 'Margen bajo', yel: 'Margen aceptable', grn: 'Buen margen' };
 console.assert(JSON.stringify(calc(100, 7, 1000, 3000, 200000)) === JSON.stringify({ costo: 110000, ganancia: 90000, margen: 45 }), 'calc');
@@ -217,7 +231,7 @@ console.assert(fin({ usd: 0, costo: 70000, venta: 100000 }).margen === 30 && fin
 console.assert(luz(24.9) === 'red' && luz(25) === 'yel' && luz(45) === 'yel' && luz(45.1) === 'grn', 'luz');
 
 // ---- estado ----
-const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '', nombre: '', wsp: '', cli: false }, load('tm_cfg', {}));
+const cfg = Object.assign({ key: '', modelo: 'gemini-3.5-flash-lite', tax: 7, envio: 3000, tc: 950, tcDia: '', nombre: '', miWsp: '', cli: false }, load('tm_cfg', {}));
 let items = [];
 let foto = '';
 const saveCfg = () => localStorage.setItem('tm_cfg', JSON.stringify(cfg));
@@ -237,6 +251,18 @@ const guardarLocal = () => kv('readwrite', st => st.put(items, 'items')).then(()
 const SB_URL = 'https://ecgyzpaizerscczhpzxg.supabase.co', SB_KEY = 'sb_publishable_D_87wTqJYn2tF97wUEGtFg_hX5cJ3_l'; // publishable key: pública por diseño; el acceso lo limita RLS a los correos del equipo
 const sb = SB_KEY && window.supabase ? supabase.createClient(SB_URL, SB_KEY) : null;
 let user = null, sincronizando = false;
+// Equipo: nombre y WhatsApp de cada integrante, para elegir a quién va una solicitud.
+let equipo = load('tm_equipo', []);
+const guardarPerfil = () => { if (sb && user) sb.from('equipo').update({ nombre: cfg.nombre || null, whatsapp: String(cfg.miWsp).replace(/\D/g, '') || null }).eq('email', user.email).then(() => {}, () => {}) };
+async function leerEquipo() {
+  const { data } = await sb.from('equipo').select('email,nombre,whatsapp');
+  if (!data) return;
+  equipo = data; localStorage.setItem('tm_equipo', JSON.stringify(data));
+  const yo = data.find(m => m.email === user.email); if (!yo) return;
+  if (yo.nombre) cfg.nombre = yo.nombre; if (yo.whatsapp) cfg.miWsp = yo.whatsapp; saveCfg();
+  $('nombre').value = cfg.nombre; $('miWsp').value = cfg.miWsp;
+  if ((!yo.nombre && cfg.nombre) || (!yo.whatsapp && cfg.miWsp)) guardarPerfil(); // lo que este teléfono ya tenía escrito
+}
 // foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
 // _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
 const limpio = ({ foto, fotoEtq, _n, _s, _f, _pf, ...d }) => d;
@@ -273,7 +299,7 @@ async function sync() {
       const m = new Map(f.map(r => [r.id, r]));
       l.forEach(i => { i.foto = m.get(String(i.id))?.foto || ''; i.fotoEtq = m.get(String(i.id))?.etiqueta || ''; i._f = true });
     }
-    await guardarLocal(); render(); candidatos();
+    await guardarLocal(); render(); candidatos(); await leerEquipo();
     $('nubeMsg').textContent = `Sesión iniciada como ${user.email}. Inventario compartido: ${items.length} prendas, actualizado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.${sinCopia}`;
   } catch (e) {
     $('nubeMsg').textContent = /row-level security|permission/i.test(e.message || '') ? 'Tu correo no está autorizado en el equipo.' : 'Sin conexión con la nube. Los cambios quedan en este teléfono y se suben al reconectar.';
@@ -305,11 +331,13 @@ document.querySelector('nav').onclick = e => {
   scrollTo(0, 0);
   if (b.dataset.tab === 'inv') { render(); sync() }
 };
-for (const k of ['key', 'modelo', 'tax', 'envio', 'tc', 'nombre', 'wsp']) {
+for (const k of ['key', 'modelo', 'tax', 'envio', 'tc', 'nombre', 'miWsp']) {
   $(k).value = cfg[k];
   if (k === 'modelo' && !$(k).value) { $(k).selectedIndex = 0; cfg[k] = $(k).value; saveCfg() } // modelo guardado que Google ya retiró
   $(k).addEventListener('change', () => { cfg[k] = ['tax', 'envio', 'tc'].includes(k) ? num($(k).value) : $(k).value.trim(); saveCfg() });
 }
+
+for (const k of ['nombre', 'miWsp']) $(k).addEventListener('change', guardarPerfil);
 
 // ---- tipo de cambio ----
 async function fetchTC() {
@@ -422,7 +450,7 @@ function candidatos() {
   $('cand').hidden = !c.length;
   $('candT').textContent = porSku.length ? 'Precio de venta' : '¿Cuál es? Elige la prenda para ver su precio';
   $('candList').innerHTML = c.map(i => `<li>${fotoHtml(i)}
-    <div><b>${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero].filter(Boolean).join(' · '))}</small><small>${esc(i.estado)}</small></div>
+    <div><b>${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero].filter(Boolean).join(' · '))}</small><small>${esc(etq(i.estado))}</small></div>
     <div class="r"><b class="precio">${clp(i.venta)}</b></div>
     <div class="acts">${!porSku.length ? `<button data-act="link" data-id="${i.id}">Es esta: enlazar etiqueta</button>` : i.estado !== 'Vendido' ? `<button data-act="ven" data-id="${i.id}">Marcar vendida</button>` : ''}</div></li>`).join('');
 }
@@ -441,35 +469,39 @@ function render() {
   const q = $('q').value.toLowerCase(), fe = $('fEstado').value, fm = $('fMarca').value;
   const marcas = [...new Set(items.map(i => i.marca).filter(Boolean))].sort();
   $('fMarca').innerHTML = '<option value="">Todas las marcas' + marcas.map(m => `<option${m === fm ? ' selected' : ''}>${esc(m)}`).join('');
-  const v = items.filter(i => (!fm || i.marca === fm) && (!fe || i.estado === fe) && (!q || `${i.marca} ${i.tipo} ${i.sku} ${i.color} ${i.codigo} ${i.genero} ${i.talla}`.toLowerCase().includes(q)));
+  const enT = i => i.estado === 'En puesto', enB = i => i.estado === 'En stock' || i.estado === 'Solicitada';
+  for (const b of $('seg').children) { b.setAttribute('aria-pressed', b.dataset.ub === ub); b.textContent = { '': 'Todo', t: `Tienda (${items.filter(enT).length})`, b: `Bodega (${items.filter(enB).length})` }[b.dataset.ub] }
+  const v = items.filter(i => (!ub || (ub === 't' ? enT(i) : enB(i))) && (!fm || i.marca === fm) && (!fe || i.estado === fe) && (!q || `${i.marca} ${i.tipo} ${i.sku} ${i.color} ${i.codigo} ${i.genero} ${i.talla}`.toLowerCase().includes(q)));
   const sum = k => v.reduce((a, i) => a + i[k], 0);
   $('sInv').textContent = clp(sum('costo')); $('sVen').textContent = clp(sum('venta')); $('sGan').textContent = clp(sum('ganancia'));
   $('list').innerHTML = v.map(i => `<li>
     ${fotoHtml(i)}
     <div><b>${esc(i.marca)} ${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero, i.color, i.sku && 'SKU ' + i.sku].filter(Boolean).join(' · '))}</small>
-      <small><b>${clp(i.venta)}</b> · ${esc(i.estado)}${i.estado === 'Solicitada' && i.pedidoPor ? ' por ' + esc(i.pedidoPor) : ''}</small>
+      <small><b>${clp(i.venta)}</b> · ${esc(etq(i.estado))}${i.estado === 'Solicitada' ? esc((i.pedidoA ? ' a ' + i.pedidoA : '') + (i.pedidoPor ? ' por ' + i.pedidoPor : '')) : ''}</small>
       ${i.original > i.venta ? `<small>Precio original ${clp(i.original)}</small>` : ''}
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
-    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="fot" data-id="${i.id}" class="priv">Fotos</button><button data-act="pre" data-id="${i.id}" class="priv">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
+    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}</div>
+    <details class="mas priv"><summary>Más opciones</summary><div class="acts"><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
-// Flujo del puesto: En stock → Solicitada (aviso por WhatsApp) → En puesto → Vendido
-const ACC = { 'En stock': [['sol', 'Solicitar'], ['ven', 'Marcar vendida']], 'Solicitada': [['ent', 'Marcar entregada'], ['stk', 'Cancelar solicitud']],
-  'En puesto': [['ven', 'Marcar vendida'], ['stk', 'Volver a stock']], 'Vendido': [['stk', 'Volver a stock']], 'No disponible': [['stk', 'Volver a stock']] };
+let ub = ''; // '' todo · 't' tienda · 'b' bodega
+$('seg').onclick = e => { if (e.target.dataset.ub !== undefined) { ub = e.target.dataset.ub; render() } };
+// Flujo: En bodega → Solicitada (aviso por WhatsApp a quien elijas) → En tienda → Vendido
+const ACC = { 'En stock': [['sol', 'Solicitar'], ['ent', 'Llevar a tienda'], ['ven', 'Marcar vendida']], 'Solicitada': [['ent', 'Ya llegó a tienda'], ['stk', 'Cancelar solicitud']],
+  'En puesto': [['ven', 'Marcar vendida'], ['stk', 'Devolver a bodega']], 'Vendido': [['stk', 'Devolver a bodega']], 'No disponible': [['stk', 'Devolver a bodega']] };
 const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En stock' };
 $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
   if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
-  if (act === 'sol') {
-    const tel = String(cfg.wsp).replace(/\D/g, '');
-    if (!tel) { $('invMsg').textContent = 'Falta el WhatsApp para solicitudes. Agrégalo en Ajustes.'; $('invMsg').scrollIntoView({ block: 'center' }); return }
-    it.pedidoPor = cfg.nombre;
-    const msg = `${cfg.nombre || 'El puesto'} solicita una prenda para el puesto:\n${it.marca} ${it.tipo}\n${[it.talla && 'Talla ' + it.talla, it.color, it.sku && 'SKU ' + it.sku].filter(Boolean).join(' · ')}`;
-    const url = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank') || (location.href = url);
+  if (act === 'sol') { // elegir a quién del equipo se le pide
+    const otros = equipo.filter(m => m.email !== user?.email && m.whatsapp);
+    if (!otros.length) { $('invMsg').textContent = user ? 'Nadie más del equipo tiene WhatsApp registrado. Cada uno lo escribe en Ajustes → Equipo.' : 'Inicia sesión en Ajustes para solicitar prendas al equipo.'; $('invMsg').scrollIntoView({ block: 'center' }); return }
+    pedirId = it.id;
+    $('pedirOps').innerHTML = otros.map(m => `<button class="primary" data-tel="${esc(m.whatsapp)}" data-nom="${esc(m.nombre || m.email)}">Solicitar a ${esc(m.nombre || m.email)}</button>`).join('');
+    $('pedir').showModal(); return;
   }
   if (NUEVO[act]) it.estado = NUEVO[act];
   else if (act === 'pre') { const v = num(prompt('Precio de venta en pesos', Math.round(it.venta))); if (!(v > 0)) return; it.venta = Math.round(v); fin(it) }
@@ -483,6 +515,16 @@ $('list').onclick = async e => {
   else return;
   saveItems(it); render();
 };
+let pedirId = null;
+$('pedirOps').onclick = e => {
+  const { tel, nom } = e.target.dataset, it = items.find(x => x.id == pedirId); if (!tel || !it) return;
+  it.estado = 'Solicitada'; it.pedidoPor = cfg.nombre; it.pedidoA = nom;
+  const msg = `${cfg.nombre || 'El puesto'} solicita una prenda para la tienda:\n${it.marca} ${it.tipo}\n${[it.codigo && 'Código ' + it.codigo, it.talla && 'Talla ' + it.talla, it.color, it.sku && 'SKU ' + it.sku].filter(Boolean).join(' · ')}`;
+  const url = `https://wa.me/${String(tel).replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank') || (location.href = url);
+  saveItems(it); render(); $('pedir').close();
+};
+$('pedirNo').onclick = () => $('pedir').close();
 $('zoom').onclick = () => $('zoom').close();
 let fotosId = null; // por id: la sincronización reemplaza los objetos de la lista
 const fotosDe = () => items.find(x => x.id == fotosId);
@@ -498,6 +540,7 @@ $('fotos').onchange = async e => {
 $('fotosOk').onclick = () => $('fotos').close();
 $('catBtn').onclick = async () => {
   const url = new URL('catalogo.html', location.href); if ($('fMarca').value) url.searchParams.set('marca', $('fMarca').value);
+  if (ub) url.searchParams.set('donde', ub === 't' ? 'tienda' : 'bodega');
   try {
     if (navigator.share) await navigator.share({ title: 'Catálogo Marquitas', url: url.href });
     else { await navigator.clipboard.writeText(url.href); $('invMsg').textContent = 'Enlace del catálogo copiado.' }
@@ -512,7 +555,7 @@ const COLS = [['Fecha', 'fecha'], ['Estado', 'estado'], ['Código', 'codigo'], [
   ['Costo total CLP', 'costo'], ['Venta CLP', 'venta'], ['Ganancia CLP', 'ganancia'], ['Margen %', 'margen']];
 const NUMS = ['original', 'msrp', 'usd', 'tax', 'tc', 'envio', 'costo', 'venta', 'ganancia', 'margen'];
 function exportar(ext) {
-  const rows = items.map(i => Object.fromEntries(COLS.map(([h, k]) => [h, NUMS.includes(k) ? Math.round(i[k] * 100) / 100 : i[k]])));
+  const rows = items.map(i => Object.fromEntries(COLS.map(([h, k]) => [h, NUMS.includes(k) ? Math.round(i[k] * 100) / 100 : k === 'estado' ? etq(i[k]) : i[k]])));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: COLS.map(c => c[0]) }), 'Inventario');
   XLSX.writeFile(wb, `tagmargin-${new Date().toISOString().slice(0, 10)}.${ext}`);
@@ -531,6 +574,7 @@ $('imp').onchange = async e => {
     const nuevos = rows.filter(r => r && !(r.ref && refs.has(r.ref))).map((r, n) => {
       const it = { id: r.ref ? String(r.ref) : Date.now() + n, ref: r.ref ? String(r.ref) : undefined, foto: json && String(r.foto || '').startsWith('data:image/') ? r.foto : '' };
       for (const [h, k] of COLS) { const v = json ? r[k] : r[h]; it[k] = NUMS.includes(k) ? num(v) : String(v ?? '').trim() }
+      it.estado = { 'En bodega': 'En stock', 'En tienda': 'En puesto' }[it.estado] || it.estado;
       it.estado = ACC[it.estado] ? it.estado : 'En stock';
       return fin(it);
     }).filter(i => i.marca || i.tipo);

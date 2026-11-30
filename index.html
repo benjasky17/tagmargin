@@ -212,7 +212,12 @@ const db = new Promise((res, rej) => { const r = indexedDB.open('tagmargin', 1);
 const kv = (mode, fn) => db.then(d => new Promise((res, rej) => { const q = fn(d.transaction('kv', mode).objectStore('kv')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error) }));
 // saveItems(prenda…): guarda en el teléfono y marca esas prendas como pendientes de subir a la nube.
 const saveItems = (...cambiadas) => { cambiadas.forEach(i => i._s = false); sync(); return guardarLocal() };
-const guardarLocal = () => kv('readwrite', st => st.put(items, 'items')).catch(() => alert('No se pudo guardar el inventario en este teléfono. Exporta a Excel como respaldo.'));
+// Con sesión, la copia del teléfono es solo caché de la nube: si falla no se pierde nada y no se interrumpe con una alerta.
+let sinCopia = '';
+const guardarLocal = () => kv('readwrite', st => st.put(items, 'items')).then(() => { sinCopia = '' }, e => {
+  sinCopia = ` Este teléfono no pudo guardar su copia local (${e?.name || 'error'}): sin conexión no verá el inventario.`;
+  if (!user) alert('No se pudo guardar el inventario en este teléfono. Inicia sesión en Ajustes o exporta a Excel como respaldo.');
+});
 
 // ---- nube (Supabase): inventario compartido del equipo. Sin sesión, la app sigue funcionando solo en este teléfono.
 const SB_URL = 'https://ecgyzpaizerscczhpzxg.supabase.co', SB_KEY = 'sb_publishable_D_87wTqJYn2tF97wUEGtFg_hX5cJ3_l'; // publishable key: pública por diseño; el acceso lo limita RLS a los correos del equipo
@@ -253,7 +258,7 @@ async function sync() {
       l.forEach(i => { i.foto = m.get(String(i.id)) || ''; i._f = true });
     }
     await guardarLocal(); render(); candidatos();
-    $('nubeMsg').textContent = `Sesión iniciada como ${user.email}. Inventario compartido: ${items.length} prendas, actualizado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.`;
+    $('nubeMsg').textContent = `Sesión iniciada como ${user.email}. Inventario compartido: ${items.length} prendas, actualizado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.${sinCopia}`;
   } catch (e) {
     $('nubeMsg').textContent = /row-level security|permission/i.test(e.message || '') ? 'Tu correo no está autorizado en el equipo.' : 'Sin conexión con la nube. Los cambios quedan en este teléfono y se suben al reconectar.';
   }

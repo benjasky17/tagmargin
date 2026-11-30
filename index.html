@@ -62,6 +62,10 @@ select{font-size:.9rem}
 .plist .acts button{flex:1 1 auto;width:auto}
 .plist img{cursor:zoom-in}
 .precio{font-size:1.5rem}
+#fotos{width:min(92vw,480px);max-width:none;padding:16px;border-radius:16px;background:var(--bg);color:var(--fg)}
+.tile{flex-direction:column;gap:8px;padding:10px;font-weight:400;font-size:.8rem}
+.tile img{width:100%;max-width:none;max-height:none;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--bg)}
+.tile img:not([src]){visibility:hidden}
 #inv.cli .priv{display:none}
 .group input[type=checkbox]{flex:none;width:26px;height:26px;margin-left:auto}
 dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:block;max-width:92vw;max-height:80vh;border-radius:12px}::backdrop{background:#000c}
@@ -137,6 +141,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <select id="fMarca" aria-label="Filtrar por marca"></select>
     <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados<option>En stock<option>Solicitada<option>En puesto<option>Vendido<option>No disponible</select>
   </div>
+  <button id="catBtn" hidden>Compartir catálogo con un cliente</button>
   <ul id="list" class="group plist"></ul>
   <p id="invMsg" role="status"></p>
   <div class="row priv"><button id="xlsxBtn">Exportar Excel</button><button id="csvBtn">Exportar CSV</button></div>
@@ -171,6 +176,15 @@ nav svg{width:26px;height:26px;fill:currentColor}
 </main>
 
 <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
+<dialog id="fotos" aria-labelledby="fotosT">
+  <h2 id="fotosT" style="margin-left:0"></h2>
+  <div class="row">
+    <label class="btn tile"><img id="fPrenda" alt=""><span>Cambiar foto de la prenda</span><input class="vh" type="file" accept="image/*" data-campo="foto"></label>
+    <label class="btn tile"><img id="fEtq" alt=""><span>Cambiar foto de la etiqueta</span><input class="vh" type="file" accept="image/*" data-campo="fotoEtq"></label>
+  </div>
+  <p class="note" style="margin:0 0 12px">La foto de la prenda se ve en el catálogo de clientes. La de la etiqueta la ve solo el equipo.</p>
+  <button id="fotosOk" class="primary">Listo</button>
+</dialog>
 <nav aria-label="Secciones">
   <button data-tab="scan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9 4 7.5 6H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.500L15 4H9zm3 4.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>Escanear</button>
   <button data-tab="inv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v3H4zM4 10.500h16v3H4zM4 16h16v3H4z"/></svg>Inventario</button>
@@ -223,8 +237,9 @@ const guardarLocal = () => kv('readwrite', st => st.put(items, 'items')).then(()
 const SB_URL = 'https://ecgyzpaizerscczhpzxg.supabase.co', SB_KEY = 'sb_publishable_D_87wTqJYn2tF97wUEGtFg_hX5cJ3_l'; // publishable key: pública por diseño; el acceso lo limita RLS a los correos del equipo
 const sb = SB_KEY && window.supabase ? supabase.createClient(SB_URL, SB_KEY) : null;
 let user = null, sincronizando = false;
-// _n: ya existe en la nube · _s: sin cambios pendientes · _f: foto ya consultada
-const limpio = ({ foto, _n, _s, _f, ...d }) => d;
+// foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
+// _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
+const limpio = ({ foto, fotoEtq, _n, _s, _f, _pf, ...d }) => d;
 const lotes = (a, n = 20) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n)); // de a 20: las fotos pesan
 async function sync() {
   if (!sb || !user || sincronizando) return;
@@ -233,29 +248,30 @@ async function sync() {
     await cargado; // no sincronizar antes de leer lo guardado en el teléfono
     const ahora = new Date().toISOString(), pend = items.filter(i => !i._s);
     pend.forEach(i => { if (i.ref) i.id = i.ref }); // prendas importadas: mismo id en todos los teléfonos
-    // 1) subir. Las nuevas no pisan lo que otro teléfono ya subió; las existentes actualizan datos sin tocar la foto.
-    for (const l of lotes(pend.filter(i => !i._n))) {
-      const { error } = await sb.from('prendas').upsert(l.map(i => ({ id: String(i.id), datos: limpio(i), foto: i.foto || null, actualizado: ahora })), { ignoreDuplicates: true });
-      if (error) throw error;
-      l.forEach(i => { i._n = i._s = true });
-    }
-    for (const l of lotes(pend.filter(i => i._n && !i._s))) {
-      const { error } = await sb.from('prendas').upsert(l.map(i => ({ id: String(i.id), datos: limpio(i), actualizado: ahora })));
-      if (error) throw error;
-      l.forEach(i => { i._s = true });
-    }
+    // 1) subir. Las nuevas no pisan lo que otro teléfono ya subió; las existentes mandan fotos solo si cambiaron.
+    const fila = (i, fotos) => ({ id: String(i.id), datos: limpio(i), ...(fotos ? { foto: i.foto || null, etiqueta: i.fotoEtq || null } : {}), actualizado: ahora });
+    const subir = async (grupo, fotos, opt) => {
+      for (const l of lotes(grupo)) {
+        const { error } = await sb.from('prendas').upsert(l.map(i => fila(i, fotos)), opt);
+        if (error) throw error;
+        l.forEach(i => { i._n = i._s = true; if (fotos) i._pf = false });
+      }
+    };
+    await subir(pend.filter(i => !i._n), true, { ignoreDuplicates: true });
+    await subir(pend.filter(i => !i._s && i._pf), true);
+    await subir(pend.filter(i => !i._s), false);
     // 2) bajar el estado del equipo, conservando fotos ya descargadas y cambios hechos mientras tanto
     const { data, error } = await sb.from('prendas').select('id,datos').order('id');
     if (error) throw error;
     const antes = new Map(items.map(i => [String(i.id), i])), locales = items.filter(i => !i._s), idsLoc = new Set(locales.map(i => String(i.id)));
-    items = data.filter(r => !idsLoc.has(r.id)).map(r => ({ ...r.datos, id: r.id, foto: antes.get(r.id)?.foto || '', _f: antes.get(r.id)?._f, _n: true, _s: true })).concat(locales)
+    items = data.filter(r => !idsLoc.has(r.id)).map(r => { const a = antes.get(r.id); return { ...r.datos, id: r.id, foto: a?.foto || '', fotoEtq: a?.fotoEtq || '', _f: !!a?._f && a.fv === r.datos.fv, _n: true, _s: true } }).concat(locales)
       .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })); // orden del Excel; lo nuevo al final
     // 3) fotos que este teléfono aún no tiene
-    for (const l of lotes(items.filter(i => i._n && !i.foto && !i._f))) {
-      const { data: f, error: e } = await sb.from('prendas').select('id,foto').in('id', l.map(i => String(i.id)));
+    for (const l of lotes(items.filter(i => i._n && i._s && !i._f))) {
+      const { data: f, error: e } = await sb.from('prendas').select('id,foto,etiqueta').in('id', l.map(i => String(i.id)));
       if (e) throw e;
-      const m = new Map(f.map(r => [r.id, r.foto]));
-      l.forEach(i => { i.foto = m.get(String(i.id)) || ''; i._f = true });
+      const m = new Map(f.map(r => [r.id, r]));
+      l.forEach(i => { i.foto = m.get(String(i.id))?.foto || ''; i.fotoEtq = m.get(String(i.id))?.etiqueta || ''; i._f = true });
     }
     await guardarLocal(); render(); candidatos();
     $('nubeMsg').textContent = `Sesión iniciada como ${user.email}. Inventario compartido: ${items.length} prendas, actualizado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.${sinCopia}`;
@@ -266,7 +282,7 @@ async function sync() {
   if (items.some(i => !i._s) && navigator.onLine) setTimeout(sync, 5000); // cambios hechos durante la sincronización
 }
 if (sb) {
-  $('cuenta').hidden = false;
+  $('cuenta').hidden = $('catBtn').hidden = false;
   const pintar = () => { $('loginBox').hidden = !!user; $('loginBtn').textContent = user ? 'Cerrar sesión' : 'Iniciar sesión'; if (!user) $('nubeMsg').textContent = 'Sin sesión: el inventario queda solo en este teléfono.' };
   sb.auth.onAuthStateChange((_e, ses) => { user = ses?.user || null; pintar(); setTimeout(sync) }); // setTimeout: no llamar a Supabase dentro del callback
   $('loginBtn').onclick = async () => {
@@ -381,7 +397,7 @@ $('estBtn').onclick = async () => {
 // ---- inventario ----
 $('saveBtn').onclick = () => {
   if (!(num($('usd').value) > 0 && num($('venta').value) > 0)) { $('nota').textContent = 'Falta el precio pagado o el precio de venta.'; return }
-  const r = recalc(), it = { id: Date.now(), fecha: new Date().toISOString().slice(0, 10), foto, estado: 'En stock',
+  const r = recalc(), it = { id: Date.now(), fecha: new Date().toISOString().slice(0, 10), foto: '', fotoEtq: foto, estado: 'En stock',
     usd: num($('usd').value), tax: num($('tax').value), tc: num($('tc').value), envio: num($('envio').value), venta: num($('venta').value), msrp: num($('msrp').value), ...r };
   for (const k of ['marca', 'tipo', 'talla', 'color', 'sku']) it[k] = $(k).value.trim();
   items.unshift(it); saveItems(it); limpiar('Guardado en inventario.');
@@ -393,7 +409,7 @@ function limpiar(texto) {
 }
 
 // ---- enlazar una etiqueta escaneada con una prenda que ya está en el inventario (le agrega SKU, color y precio de etiqueta)
-const fotoHtml = i => i.foto ? `<img src="${esc(i.foto)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>';
+const fotoHtml = i => i.foto || i.fotoEtq ? `<img src="${esc(i.foto || i.fotoEtq)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>';
 // Al escanear: si el SKU ya está enlazado muestra el precio de venta; si no, ofrece las prendas de esa marca y talla para enlazar.
 function candidatos() {
   const m = norm($('marca').value), t = norm($('talla').value), k = norm($('sku').value);
@@ -416,6 +432,7 @@ $('candList').onclick = e => {
   if (act === 'ven') { it.estado = 'Vendido'; saveItems(it); candidatos(); $('msg').textContent = `${it.codigo || it.tipo} marcada como vendida.`; return }
   if (!$('sku').value.trim()) { $('msg').textContent = 'Falta el SKU de la etiqueta. Escríbelo y vuelve a enlazar.'; return }
   it.sku = $('sku').value.trim(); it.color ||= $('color').value.trim(); it.msrp ||= num($('msrp').value);
+  if (foto) { it.fotoEtq = foto; it.fv = Date.now(); it._pf = true } // la foto recién escaneada queda como foto de la etiqueta
   saveItems(it); candidatos(); $('msg').textContent = `Etiqueta enlazada con ${it.codigo || it.tipo}. La próxima vez el precio sale al escanear.`;
 };
 document.addEventListener('click', e => { if (e.target.matches('.plist img')) { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } });
@@ -434,7 +451,7 @@ function render() {
       ${i.original > i.venta ? `<small>Precio original ${clp(i.original)}</small>` : ''}
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
-    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="pre" data-id="${i.id}" class="priv">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
+    <div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}<button data-act="fot" data-id="${i.id}" class="priv">Fotos</button><button data-act="pre" data-id="${i.id}" class="priv">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red priv">Borrar</button></div>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
@@ -445,6 +462,7 @@ const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En st
 $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
+  if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
   if (act === 'sol') {
     const tel = String(cfg.wsp).replace(/\D/g, '');
     if (!tel) { $('invMsg').textContent = 'Falta el WhatsApp para solicitudes. Agrégalo en Ajustes.'; $('invMsg').scrollIntoView({ block: 'center' }); return }
@@ -466,6 +484,25 @@ $('list').onclick = async e => {
   saveItems(it); render();
 };
 $('zoom').onclick = () => $('zoom').close();
+let fotosId = null; // por id: la sincronización reemplaza los objetos de la lista
+const fotosDe = () => items.find(x => x.id == fotosId);
+const pintarFotos = () => { const it = fotosDe(); for (const [id, c] of [['fPrenda', 'foto'], ['fEtq', 'fotoEtq']]) it?.[c] ? $(id).src = it[c] : $(id).removeAttribute('src') };
+$('fotos').onchange = async e => {
+  const f = e.target.files?.[0], campo = e.target.dataset.campo; e.target.value = ''; if (!f || !campo) return;
+  const img = new Image(); img.src = URL.createObjectURL(f);
+  try { await img.decode() } catch { return }
+  const it = fotosDe(); if (!it) return;
+  it[campo] = resize(img, 480, .7); it.fv = Date.now(); it._pf = true;
+  saveItems(it); pintarFotos(); render();
+};
+$('fotosOk').onclick = () => $('fotos').close();
+$('catBtn').onclick = async () => {
+  const url = new URL('catalogo.html', location.href); if ($('fMarca').value) url.searchParams.set('marca', $('fMarca').value);
+  try {
+    if (navigator.share) await navigator.share({ title: 'Catálogo Marquitas', url: url.href });
+    else { await navigator.clipboard.writeText(url.href); $('invMsg').textContent = 'Enlace del catálogo copiado.' }
+  } catch {} // el usuario canceló el menú de compartir
+};
 $('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);
 $('cli').onchange = () => { cfg.cli = $('cli').checked; saveCfg(); $('inv').classList.toggle('cli', cfg.cli) };
 

@@ -21,3 +21,23 @@ alter table public.prendas enable row level security;
 create policy "solo el equipo" on public.prendas for all to authenticated
   using (public.es_equipo()) with check (public.es_equipo());
 grant select, insert, update, delete on public.prendas to authenticated;
+
+-- ===== Parte 2 (30/11/2026): foto de etiqueta y catálogo público para clientes =====
+alter table public.prendas add column etiqueta text; -- foto de la etiqueta, solo equipo
+
+-- Las prendas escaneadas guardaban la etiqueta como foto principal: se mueve para que no salga en el catálogo.
+update public.prendas set etiqueta = foto, foto = null, datos = datos || '{"fv":1}' where id not like 'marquitas-%' and foto is not null;
+
+-- Catálogo público: solo prendas disponibles y solo datos de venta. Nunca costos ni foto de etiqueta.
+create function public.catalogo() returns table (id text, codigo text, marca text, tipo text, talla text, genero text, color text, venta numeric, original numeric)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.datos->>'codigo', p.datos->>'marca', p.datos->>'tipo', p.datos->>'talla', p.datos->>'genero', p.datos->>'color',
+         (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric
+  from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') $$;
+
+create function public.catalogo_fotos(ids text[]) returns table (id text, foto text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.foto from public.prendas p
+  where p.id = any(ids) and p.foto is not null and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') $$;
+
+grant execute on function public.catalogo(), public.catalogo_fotos(text[]) to anon, authenticated;

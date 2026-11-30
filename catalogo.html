@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Catálogo Marquitas</title>
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--fg:#000;--mut:#5c5c63}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#fff;--mut:#a1a1a8}}
+html{font:-apple-system-body}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.3;background:var(--bg);color:var(--fg)}
+main{max-width:720px;margin:auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:2rem;margin:8px 0 4px}
+p{color:var(--mut);font-size:.9rem;margin:0 0 16px}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+input,select{width:100%;min-height:44px;padding:0 12px;margin-bottom:10px;font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+::placeholder{color:var(--mut);opacity:1}
+#grid{list-style:none;padding:0;margin:6px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+#grid li{background:var(--card);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+#grid img,#grid .ph{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--bg);border:0;padding:0}
+#grid img{cursor:zoom-in}
+#grid div{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;flex:1}
+#grid small{color:var(--mut);font-size:.8rem}
+#grid .precio{font-size:1.25rem;font-weight:700;margin-top:auto;padding-top:6px;font-variant-numeric:tabular-nums}
+#grid s{color:var(--mut);font-size:.8rem}
+dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:block;max-width:92vw;max-height:80vh;border-radius:12px}::backdrop{background:#000c}
+</style>
+</head>
+<body>
+<main>
+  <h1>Marquitas</h1>
+  <p>Ropa de marca original. Cuéntanos el código de lo que te guste.</p>
+  <input id="q" type="search" placeholder="Buscar prenda" aria-label="Buscar prenda">
+  <div class="row">
+    <select id="fMarca" aria-label="Filtrar por marca"><option value="">Todas las marcas</select>
+    <select id="fGen" aria-label="Filtrar por género"><option value="">Hombre y mujer<option>Hombre<option>Mujer</select>
+  </div>
+  <p id="msg" role="status">Cargando catálogo…</p>
+  <ul id="grid"></ul>
+</main>
+<dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
+<script>
+// Catálogo público: lee solo lo que exponen las funciones catalogo() y catalogo_fotos() (sin costos). La key es pública por diseño.
+const U = 'https://ecgyzpaizerscczhpzxg.supabase.co/rest/v1/rpc/', K = 'sb_publishable_D_87wTqJYn2tF97wUEGtFg_hX5cJ3_l';
+const rpc = (fn, body = {}) => fetch(U + fn, { method: 'POST', headers: { apikey: K, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json() });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const clp = n => '$' + Math.round(n).toLocaleString('es-CL');
+let prendas = [], pidiendo = false;
+const fotos = new Map(); // id → data URL, o '' si no tiene
+
+const visibles = () => {
+  const q = $('q').value.toLowerCase(), m = $('fMarca').value, g = $('fGen').value;
+  return prendas.filter(p => (!m || p.marca === m) && (!g || p.genero === g) && (!q || `${p.marca} ${p.tipo} ${p.codigo} ${p.color} ${p.talla}`.toLowerCase().includes(q)));
+};
+const fotoHtml = p => fotos.get(p.id) ? `<img src="${esc(fotos.get(p.id))}" alt="Ampliar foto de ${esc(p.tipo)}">` : '<span class="ph"></span>';
+function render() {
+  const v = visibles();
+  $('msg').textContent = v.length ? `${v.length} prendas disponibles` : 'No hay prendas con ese filtro.';
+  $('grid').innerHTML = v.map(p => `<li data-id="${esc(p.id)}">${fotoHtml(p)}<div>
+    <b>${esc(p.marca)}</b><span>${esc(p.tipo)}</span>
+    <small>${esc([p.talla && 'Talla ' + p.talla, p.genero, p.codigo && 'Código ' + p.codigo].filter(Boolean).join(' · '))}</small>
+    <span class="precio">${clp(p.venta)}</span>${p.original > p.venta ? `<s>Antes ${clp(p.original)}</s>` : ''}</div></li>`).join('');
+  cargarFotos();
+}
+// Las fotos se piden de a 20, primero las de lo que se está mirando.
+async function cargarFotos() {
+  if (pidiendo) return; pidiendo = true;
+  try {
+    for (let faltan; (faltan = visibles().filter(p => !fotos.has(p.id)).slice(0, 20)).length;) {
+      const r = await rpc('catalogo_fotos', { ids: faltan.map(p => p.id) });
+      faltan.forEach(p => fotos.set(p.id, ''));
+      for (const f of r) if (String(f.foto).startsWith('data:image/')) fotos.set(f.id, f.foto);
+      for (const p of faltan) { const li = [...$('grid').children].find(x => x.dataset.id === p.id); if (li && fotos.get(p.id)) li.firstElementChild.outerHTML = fotoHtml(p) }
+    }
+  } catch {} // sin conexión: quedan los recuadros vacíos
+  pidiendo = false;
+}
+for (const id of ['q', 'fMarca', 'fGen']) $(id).addEventListener('input', render);
+$('grid').onclick = e => { if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } };
+$('zoom').onclick = () => $('zoom').close();
+
+rpc('catalogo').then(r => {
+  prendas = r.filter(p => p.venta > 0).sort((a, b) => a.marca.localeCompare(b.marca) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+  const marcas = [...new Set(prendas.map(p => p.marca).filter(Boolean))].sort();
+  $('fMarca').innerHTML += marcas.map(m => `<option>${esc(m)}`).join('');
+  const pedida = (new URLSearchParams(location.search).get('marca') || '').toLowerCase(); // enlace ya filtrado: catalogo.html?marca=Armani
+  if (pedida) $('fMarca').value = marcas.find(m => m.toLowerCase().includes(pedida)) || '';
+  render();
+}).catch(() => { $('msg').textContent = 'No se pudo cargar el catálogo. Revisa tu conexión y recarga la página.' });
+</script>
+</body>
+</html>

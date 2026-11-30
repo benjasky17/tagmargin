@@ -196,6 +196,18 @@ nav svg{width:26px;height:26px;fill:currentColor}
 </main>
 
 <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
+<dialog id="editar" class="hoja" aria-labelledby="editarT">
+  <h2 id="editarT" style="margin-left:0">Editar prenda</h2>
+  <div class="group">
+    <label>Marca<input id="eMarca" autocapitalize="words"></label>
+    <label>Prenda<input id="eTipo"></label>
+    <label>Talla<input id="eTalla"></label>
+    <label>Color<input id="eColor"></label>
+    <label>Género<input id="eGenero" placeholder="Hombre o Mujer"></label>
+    <label>Código<input id="eCodigo" autocapitalize="characters"></label>
+  </div>
+  <div class="row"><button id="editarOk" class="primary">Guardar</button><button id="editarNo">Cancelar</button></div>
+</dialog>
 <dialog id="pedir" class="hoja" aria-labelledby="pedirT">
   <h2 id="pedirT" style="margin-left:0">¿A quién se la pides?</h2>
   <div id="pedirOps"></div>
@@ -207,6 +219,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <label class="btn tile"><img id="fPrenda" alt=""><span>Cambiar foto de la prenda</span><input class="vh" type="file" accept="image/*" data-campo="foto"></label>
     <label class="btn tile"><img id="fEtq" alt=""><span>Cambiar foto de la etiqueta</span><input class="vh" type="file" accept="image/*" data-campo="fotoEtq"></label>
   </div>
+  <div class="row" style="margin-bottom:10px"><button data-quitar="foto" style="font-weight:400;font-size:.8rem">Quitar foto de la prenda</button><button data-quitar="fotoEtq" style="font-weight:400;font-size:.8rem">Quitar foto de la etiqueta</button></div>
   <p class="note" style="margin:0 0 12px">La foto de la prenda se ve en el catálogo de clientes. La de la etiqueta la ve solo el equipo.</p>
   <button id="fotosOk" class="primary">Listo</button>
 </dialog>
@@ -496,7 +509,7 @@ function render() {
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}${i.oculto ? ' · Oculta del catálogo' : ''}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
     ${sel ? `<label class="pick"><input type="checkbox" data-sel="${esc(i.id)}"${sel.has(String(i.id)) ? ' checked' : ''}>Seleccionar</label>` : `<div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}</div>`}
-    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
+    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="edi" data-id="${i.id}">Editar datos</button><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
@@ -530,6 +543,7 @@ const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En st
 $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
+  if (act === 'edi') { editId = it.id; for (const [id, c] of EDIT) $(id).value = it[c] ?? ''; $('editar').showModal(); return }
   if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
   if (act === 'sol') { // elegir a quién del equipo se le pide
     const otros = equipo.filter(m => m.email !== user?.email && m.whatsapp);
@@ -548,7 +562,7 @@ $('list').onclick = async e => {
       if (error) { $('invMsg').textContent = 'No se pudo dividir: inicia sesión y revisa la conexión.'; return }
     }
     const base = limpio(it), partes = Array.from({ length: n }, (_, k) => fin({ ...base, ref: undefined, id: `${it.id}-u${k + 1}`, tipo: nombre, codigo: it.codigo ? `${it.codigo}-${k + 1}` : '',
-      usd: (it.usd || 0) / n, envio: (it.envio || 0) / n, msrp: (it.msrp || 0) / n, costo: (it.costo || 0) / n, original: Math.round((it.original || 0) / n), venta: precio, foto: it.foto, fotoEtq: it.fotoEtq, fv: Date.now() }));
+      usd: (it.usd || 0) / n, envio: (it.envio || 0) / n, msrp: (it.msrp || 0) / n, costo: (it.costo || 0) / n, original: Math.round((it.original || 0) / n), venta: precio, foto: '', fotoEtq: '', fv: Date.now() })); // sin fotos: la del pack no corresponde a una unidad suelta
     items.splice(items.indexOf(it), 1, ...partes); saveItems(...partes); render();
     $('selMsg').textContent = `Pack dividido en ${n} prendas de ${clp(precio)}.`; return;
   }
@@ -586,7 +600,20 @@ $('fotos').onchange = async e => {
   it[campo] = resize(img, 480, .7); it.fv = Date.now(); it._pf = true;
   saveItems(it); pintarFotos(); render();
 };
+$('fotos').onclick = e => { // quitar una foto (queda el recuadro vacío)
+  const campo = e.target.dataset.quitar, it = fotosDe(); if (!campo || !it || !it[campo]) return;
+  it[campo] = ''; it.fv = Date.now(); it._pf = true; saveItems(it); pintarFotos(); render();
+};
 $('fotosOk').onclick = () => $('fotos').close();
+const EDIT = [['eMarca', 'marca'], ['eTipo', 'tipo'], ['eTalla', 'talla'], ['eColor', 'color'], ['eGenero', 'genero'], ['eCodigo', 'codigo']];
+let editId = null;
+$('editarOk').onclick = () => {
+  const it = items.find(x => x.id == editId); if (!it) return $('editar').close();
+  if (!$('eMarca').value.trim() && !$('eTipo').value.trim()) return; // una prenda sin marca ni nombre no se puede encontrar después
+  for (const [id, c] of EDIT) it[c] = $(id).value.trim();
+  saveItems(it); render(); $('editar').close();
+};
+$('editarNo').onclick = () => $('editar').close();
 $('catBtn').onclick = async () => {
   const url = new URL('catalogo.html', location.href); if ($('fMarca').value) url.searchParams.set('marca', $('fMarca').value);
   if (ub) url.searchParams.set('donde', ub === 't' ? 'tienda' : 'bodega');

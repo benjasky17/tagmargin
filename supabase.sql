@@ -57,3 +57,15 @@ language sql stable security definer set search_path = '' as $$
          (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric, p.datos->>'estado' = 'En puesto'
   from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') $$;
 grant execute on function public.catalogo() to anon, authenticated;
+
+-- ===== Parte 4 (30/11/2026): prendas ocultas del catálogo público =====
+create or replace function public.catalogo() returns table (id text, codigo text, marca text, tipo text, talla text, genero text, color text, venta numeric, original numeric, tienda boolean)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.datos->>'codigo', p.datos->>'marca', p.datos->>'tipo', p.datos->>'talla', p.datos->>'genero', p.datos->>'color',
+         (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric, p.datos->>'estado' = 'En puesto'
+  from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+
+create or replace function public.catalogo_fotos(ids text[]) returns table (id text, foto text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.foto from public.prendas p
+  where p.id = any(ids) and p.foto is not null and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;

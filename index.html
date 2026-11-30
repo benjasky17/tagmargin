@@ -493,10 +493,10 @@ function render() {
     <div><b>${esc(i.marca)} ${esc(i.tipo)}</b><small>${esc([i.codigo, i.talla && 'Talla ' + i.talla, i.genero, i.color, i.sku && 'SKU ' + i.sku].filter(Boolean).join(' · '))}</small>
       <small><b>${clp(i.venta)}</b> · ${esc(etq(i.estado))}${i.estado === 'Solicitada' ? esc((i.pedidoA ? ' a ' + i.pedidoA : '') + (i.pedidoPor ? ' por ' + i.pedidoPor : '')) : ''}</small>
       ${i.original > i.venta ? `<small>Precio original ${clp(i.original)}</small>` : ''}
-      <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}</small></div>
+      <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}${i.oculto ? ' · Oculta del catálogo' : ''}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
     ${sel ? `<label class="pick"><input type="checkbox" data-sel="${esc(i.id)}"${sel.has(String(i.id)) ? ' checked' : ''}>Seleccionar</label>` : `<div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}</div>`}
-    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
+    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
@@ -539,6 +539,20 @@ $('list').onclick = async e => {
     $('pedir').showModal(); return;
   }
   if (NUEVO[act]) it.estado = NUEVO[act];
+  else if (act === 'div') { // un pack pasa a ser varias prendas sueltas; el costo se reparte entre ellas
+    const n = Math.round(num(prompt('¿En cuántas unidades se divide el pack?', 4))); if (!(n >= 2 && n <= 50)) return;
+    const nombre = (prompt('Nombre de cada unidad', it.tipo) || '').trim(); if (!nombre) return;
+    const precio = Math.round(num(prompt('Precio de venta de cada unidad, en pesos', Math.round(it.venta / n / 100) * 100))); if (!(precio > 0)) return;
+    if (it._n) { // el pack original se borra para todo el equipo, y eso exige conexión
+      const { error } = sb && user ? await sb.from('prendas').delete().eq('id', String(it.id)) : { error: 1 };
+      if (error) { $('invMsg').textContent = 'No se pudo dividir: inicia sesión y revisa la conexión.'; return }
+    }
+    const base = limpio(it), partes = Array.from({ length: n }, (_, k) => fin({ ...base, ref: undefined, id: `${it.id}-u${k + 1}`, tipo: nombre, codigo: it.codigo ? `${it.codigo}-${k + 1}` : '',
+      usd: (it.usd || 0) / n, envio: (it.envio || 0) / n, msrp: (it.msrp || 0) / n, costo: (it.costo || 0) / n, original: Math.round((it.original || 0) / n), venta: precio, foto: it.foto, fotoEtq: it.fotoEtq, fv: Date.now() }));
+    items.splice(items.indexOf(it), 1, ...partes); saveItems(...partes); render();
+    $('selMsg').textContent = `Pack dividido en ${n} prendas de ${clp(precio)}.`; return;
+  }
+  else if (act === 'ocu') it.oculto = !it.oculto; // los clientes dejan de verla en el catálogo; el equipo la sigue viendo
   else if (act === 'pre') { const v = num(prompt('Precio de venta en pesos', Math.round(it.venta))); if (!(v > 0)) return; it.venta = Math.round(v); fin(it) }
   else if (act === 'del' && confirm('¿Borrar esta prenda? No se puede deshacer.')) {
     if (it._n) { // ya está en la nube: se borra para todo el equipo, y eso exige conexión
@@ -576,6 +590,7 @@ $('fotosOk').onclick = () => $('fotos').close();
 $('catBtn').onclick = async () => {
   const url = new URL('catalogo.html', location.href); if ($('fMarca').value) url.searchParams.set('marca', $('fMarca').value);
   if (ub) url.searchParams.set('donde', ub === 't' ? 'tienda' : 'bodega');
+  const w = String(cfg.miWsp).replace(/\D/g, ''); if (w) url.searchParams.set('w', w); // el cliente te escribe a ti por WhatsApp
   try {
     if (navigator.share) await navigator.share({ title: 'Catálogo Marquitas', url: url.href });
     else { await navigator.clipboard.writeText(url.href); $('invMsg').textContent = 'Enlace del catálogo copiado.' }

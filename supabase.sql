@@ -99,3 +99,12 @@ language sql stable security definer set search_path = '' as $$
          to_jsonb(array_remove(array[p.foto], null)) || p.extras || to_jsonb(array_remove(array[p.foto2], null))
   from public.prendas p
   where p.id = any(ids) and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+
+-- ===== Parte 8 (03/12/2026): enlace a la página oficial de la prenda en el catálogo =====
+drop function public.catalogo();
+create function public.catalogo() returns table (id text, codigo text, marca text, tipo text, talla text, genero text, color text, venta numeric, original numeric, tienda boolean, enlace text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.datos->>'codigo', p.datos->>'marca', p.datos->>'tipo', p.datos->>'talla', p.datos->>'genero', p.datos->>'color',
+         (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric, p.datos->>'estado' = 'En puesto', p.datos->>'enlace'
+  from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+grant execute on function public.catalogo() to anon, authenticated;

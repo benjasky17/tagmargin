@@ -207,6 +207,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <label>Color<input id="eColor"></label>
     <label>Género<input id="eGenero" placeholder="Hombre o Mujer"></label>
     <label>Código<input id="eCodigo" autocapitalize="characters"></label>
+    <label>Enlace oficial<input id="eEnlace" type="url" inputmode="url" autocapitalize="none" placeholder="https://…"></label>
   </div>
   <div class="row"><button id="editarOk" class="primary">Guardar</button><button id="editarNo">Cancelar</button></div>
 </dialog>
@@ -624,12 +625,13 @@ $('fotos').onclick = e => { // quitar una foto (queda el recuadro vacío)
   else return; it.fv = Date.now(); it._pf = true; saveItems(it); pintarFotos(); render();
 };
 $('fotosOk').onclick = () => $('fotos').close();
-const EDIT = [['eMarca', 'marca'], ['eTipo', 'tipo'], ['eTalla', 'talla'], ['eColor', 'color'], ['eGenero', 'genero'], ['eCodigo', 'codigo']];
+const EDIT = [['eMarca', 'marca'], ['eTipo', 'tipo'], ['eTalla', 'talla'], ['eColor', 'color'], ['eGenero', 'genero'], ['eCodigo', 'codigo'], ['eEnlace', 'enlace']];
 let editId = null;
 $('editarOk').onclick = () => {
   const it = items.find(x => x.id == editId); if (!it) return $('editar').close();
   if (!$('eMarca').value.trim() && !$('eTipo').value.trim()) return; // una prenda sin marca ni nombre no se puede encontrar después
   for (const [id, c] of EDIT) it[c] = $(id).value.trim();
+  if (it.enlace && !/^https?:\/\//i.test(it.enlace)) it.enlace = 'https://' + it.enlace; // página de la prenda en el sitio de la marca; se muestra en el catálogo
   saveItems(it); render(); $('editar').close();
 };
 $('editarNo').onclick = () => $('editar').close();

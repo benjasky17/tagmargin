@@ -79,3 +79,15 @@ language sql stable security definer set search_path = '' as $$
   select p.id, p.foto, p.foto2 from public.prendas p
   where p.id = any(ids) and (p.foto is not null or p.foto2 is not null) and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
 grant execute on function public.catalogo_fotos(text[]) to anon, authenticated;
+
+-- ===== Parte 6 (03/12/2026): varias fotos propias por prenda; el catálogo muestra todas, también la etiqueta =====
+alter table public.prendas add column extras jsonb not null default '[]';
+
+drop function public.catalogo_fotos(text[]);
+create function public.catalogo_fotos(ids text[]) returns table (id text, foto text, foto2 text, fotos jsonb)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.foto, p.foto2,
+         to_jsonb(array_remove(array[p.foto], null)) || p.extras || to_jsonb(array_remove(array[p.foto2, p.etiqueta], null))
+  from public.prendas p
+  where p.id = any(ids) and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+grant execute on function public.catalogo_fotos(text[]) to anon, authenticated;

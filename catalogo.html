@@ -25,7 +25,12 @@ input,select{width:100%;min-height:44px;padding:0 12px;margin-bottom:10px;font:i
 #grid li{background:var(--card);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 #grid img,#grid .ph{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--bg);border:0;padding:0}
 #grid img{cursor:zoom-in}
-#grid div{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;flex:1}
+.fig{position:relative}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.car::-webkit-scrollbar{display:none}
+.car img{flex:0 0 100%;scroll-snap-align:start}
+.fig small{position:absolute;right:8px;bottom:8px;padding:2px 8px;border-radius:99px;background:#000a;color:#fff!important}
+#uno{margin:0 0 12px}#uno a{color:var(--fg)}
+#grid .info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;flex:1}
 #grid small{color:var(--mut);font-size:.8rem}
 #grid .precio{font-size:1.25rem;font-weight:700;margin-top:auto;padding-top:6px;font-variant-numeric:tabular-nums}
 #grid s{color:var(--mut);font-size:.8rem}
@@ -46,6 +51,7 @@ dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:bloc
     <select id="fGen" aria-label="Filtrar por género"><option value="">Hombre y mujer<option>Hombre<option>Mujer</select>
   </div>
   <select id="fDonde" aria-label="Filtrar por disponibilidad"><option value="">En tienda y en bodega<option value="t">En tienda ahora<option value="b">En bodega (por encargo)</select>
+  <p id="uno" hidden><a href="catalogo.html">Ver todo el catálogo</a></p>
   <p id="msg" role="status">Cargando catálogo…</p>
   <ul id="grid"></ul>
 </main>
@@ -67,15 +73,19 @@ const W = (new URLSearchParams(location.search).get('w') || '').replace(/\D/g, '
 const ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 6.600 3 11c0 2.100.900 4 2.400 5.400L4.500 21l5-1.700c.800.200 1.600.300 2.500.300 5 0 9-3.600 9-8.600S17 3 12 3z"/></svg>';
 const wa = texto => `https://wa.me/${W}?text=${encodeURIComponent(texto)}`;
 if (hayW) { $('waF').href = wa('Hola, vi el catálogo de Marquitas y quiero consultar.'); $('waF').innerHTML = ICO + 'WhatsApp'; $('waF').hidden = false }
+const UNA = new URLSearchParams(location.search).get('p');
+if (UNA) { for (const id of ['q', 'fMarca', 'fGen', 'fDonde']) $(id).hidden = true; $('uno').hidden = false; $('uno').firstChild.href = 'catalogo.html' + (hayW ? '?w=' + W : '') }
 const visibles = () => {
   const q = $('q').value.toLowerCase(), m = $('fMarca').value, g = $('fGen').value, d = $('fDonde').value;
+  if (UNA) return prendas.filter(p => p.id === UNA); // enlace directo a una prenda
   return prendas.filter(p => (!d || (d === 't') === !!p.tienda) && (!m || p.marca === m) && (!g || p.genero === g) && (!q || `${p.marca} ${p.tipo} ${p.codigo} ${p.color} ${p.talla}`.toLowerCase().includes(q)));
 };
-const fotoHtml = p => fotos.get(p.id) ? `<img src="${esc(fotos.get(p.id))}" alt="Ampliar foto de ${esc(p.tipo)}">` : '<span class="ph"></span>';
+// Hasta dos fotos por prenda (la nuestra y la de la marca); con dos se deslizan de lado.
+const fotoHtml = p => { const f = fotos.get(p.id) || []; return `<div class="fig">${f.length ? `<div class="car">${f.map(u => `<img src="${esc(u)}" alt="Ampliar foto de ${esc(p.tipo)}">`).join('')}</div>${f.length > 1 ? '<small>2 fotos · desliza</small>' : ''}` : '<span class="ph"></span>'}</div>` };
 function render() {
   const v = visibles();
-  $('msg').textContent = v.length ? `${v.length} prendas disponibles` : 'No hay prendas con ese filtro.';
-  $('grid').innerHTML = v.map(p => `<li data-id="${esc(p.id)}">${fotoHtml(p)}<div>
+  $('msg').textContent = UNA ? (v.length ? '' : 'Esta prenda ya no está disponible.') : v.length ? `${v.length} prendas disponibles` : 'No hay prendas con ese filtro.';
+  $('grid').innerHTML = v.map(p => `<li data-id="${esc(p.id)}">${fotoHtml(p)}<div class="info">
     <b>${esc(p.marca)}</b><span>${esc(p.tipo)}</span>
     <small>${esc([p.talla && 'Talla ' + p.talla, p.genero, p.codigo && 'Código ' + p.codigo].filter(Boolean).join(' · '))}</small>
     ${p.tienda == null ? '' : `<small>${p.tienda ? 'En tienda ahora' : 'En bodega · por encargo'}</small>`}
@@ -89,9 +99,9 @@ async function cargarFotos() {
   try {
     for (let faltan; (faltan = visibles().filter(p => !fotos.has(p.id)).slice(0, 20)).length;) {
       const r = await rpc('catalogo_fotos', { ids: faltan.map(p => p.id) });
-      faltan.forEach(p => fotos.set(p.id, ''));
-      for (const f of r) if (String(f.foto).startsWith('data:image/')) fotos.set(f.id, f.foto);
-      for (const p of faltan) { const li = [...$('grid').children].find(x => x.dataset.id === p.id); if (li && fotos.get(p.id)) li.firstElementChild.outerHTML = fotoHtml(p) }
+      faltan.forEach(p => fotos.set(p.id, []));
+      for (const f of r) fotos.set(f.id, [f.foto, f.foto2].filter(u => String(u).startsWith('data:image/')));
+      for (const p of faltan) { const li = [...$('grid').children].find(x => x.dataset.id === p.id); if (li && fotos.get(p.id).length) li.firstElementChild.outerHTML = fotoHtml(p) }
     }
   } catch {} // sin conexión: quedan los recuadros vacíos
   pidiendo = false;

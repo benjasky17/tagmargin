@@ -73,7 +73,9 @@ select{font-size:.9rem}
 #selBar button{margin:0}
 .mas{grid-column:1/-1}.mas summary{display:flex;align-items:center;min-height:44px;color:var(--mut);font-size:.9rem;cursor:pointer}
 .hoja{width:min(92vw,480px);max-width:none;padding:16px;border-radius:16px;background:var(--bg);color:var(--fg)}
-.tile{flex-direction:column;gap:8px;padding:10px;font-weight:400;font-size:.8rem}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mini{min-height:44px;margin:0;font-weight:400;font-size:.8rem}
+.tile{margin:0 0 8px;flex-direction:column;gap:8px;padding:10px;font-weight:400;font-size:.8rem}
 .tile img{width:100%;max-width:none;max-height:none;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--bg)}
 .tile img:not([src]){visibility:hidden}
 #inv.cli .priv{display:none}
@@ -215,12 +217,13 @@ nav svg{width:26px;height:26px;fill:currentColor}
 </dialog>
 <dialog id="fotos" class="hoja" aria-labelledby="fotosT">
   <h2 id="fotosT" style="margin-left:0"></h2>
-  <div class="row">
-    <label class="btn tile"><img id="fPrenda" alt=""><span>Cambiar foto de la prenda</span><input class="vh" type="file" accept="image/*" data-campo="foto"></label>
-    <label class="btn tile"><img id="fEtq" alt=""><span>Cambiar foto de la etiqueta</span><input class="vh" type="file" accept="image/*" data-campo="fotoEtq"></label>
+  <div class="row3">
+    <label class="btn tile"><img id="fPrenda" alt=""><span>Nuestra foto</span><input class="vh" type="file" accept="image/*" data-campo="foto"></label>
+    <label class="btn tile"><img id="fMarcaF" alt=""><span>Foto de la marca</span><input class="vh" type="file" accept="image/*" data-campo="foto2"></label>
+    <label class="btn tile"><img id="fEtq" alt=""><span>Etiqueta</span><input class="vh" type="file" accept="image/*" data-campo="fotoEtq"></label>
   </div>
-  <div class="row" style="margin-bottom:10px"><button data-quitar="foto" style="font-weight:400;font-size:.8rem">Quitar foto de la prenda</button><button data-quitar="fotoEtq" style="font-weight:400;font-size:.8rem">Quitar foto de la etiqueta</button></div>
-  <p class="note" style="margin:0 0 12px">La foto de la prenda se ve en el catálogo de clientes. La de la etiqueta la ve solo el equipo.</p>
+  <div class="row3" style="margin-bottom:10px"><button data-quitar="foto" class="mini">Quitar</button><button data-quitar="foto2" class="mini">Quitar</button><button data-quitar="fotoEtq" class="mini">Quitar</button></div>
+  <p class="note" style="margin:0 0 12px">Toca un recuadro para tomar o elegir la foto. Nuestra foto y la de la marca se ven en el catálogo de clientes; la etiqueta la ve solo el equipo.</p>
   <button id="fotosOk" class="primary">Listo</button>
 </dialog>
 <nav aria-label="Secciones">
@@ -291,7 +294,7 @@ async function leerEquipo() {
 }
 // foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
 // _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
-const limpio = ({ foto, fotoEtq, _n, _s, _f, _pf, ...d }) => d;
+const limpio = ({ foto, foto2, fotoEtq, _n, _s, _f, _pf, ...d }) => d; // foto2: foto oficial de la marca, también va al catálogo
 const lotes = (a, n = 20) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n)); // de a 20: las fotos pesan
 async function sync() {
   if (!sb || !user || sincronizando) return;
@@ -301,7 +304,7 @@ async function sync() {
     const ahora = new Date().toISOString(), pend = items.filter(i => !i._s);
     pend.forEach(i => { if (i.ref) i.id = i.ref }); // prendas importadas: mismo id en todos los teléfonos
     // 1) subir. Las nuevas no pisan lo que otro teléfono ya subió; las existentes mandan fotos solo si cambiaron.
-    const fila = (i, fotos) => ({ id: String(i.id), datos: limpio(i), ...(fotos ? { foto: i.foto || null, etiqueta: i.fotoEtq || null } : {}), actualizado: ahora });
+    const fila = (i, fotos) => ({ id: String(i.id), datos: limpio(i), ...(fotos ? { foto: i.foto || null, foto2: i.foto2 || null, etiqueta: i.fotoEtq || null } : {}), actualizado: ahora });
     const subir = async (grupo, fotos, opt) => {
       for (const l of lotes(grupo)) {
         const { error } = await sb.from('prendas').upsert(l.map(i => fila(i, fotos)), opt);
@@ -316,14 +319,14 @@ async function sync() {
     const { data, error } = await sb.from('prendas').select('id,datos').order('id');
     if (error) throw error;
     const antes = new Map(items.map(i => [String(i.id), i])), locales = items.filter(i => !i._s), idsLoc = new Set(locales.map(i => String(i.id)));
-    items = data.filter(r => !idsLoc.has(r.id)).map(r => { const a = antes.get(r.id); return { ...r.datos, id: r.id, foto: a?.foto || '', fotoEtq: a?.fotoEtq || '', _f: !!a?._f && a.fv === r.datos.fv, _n: true, _s: true } }).concat(locales)
+    items = data.filter(r => !idsLoc.has(r.id)).map(r => { const a = antes.get(r.id); return { ...r.datos, id: r.id, foto: a?.foto || '', foto2: a?.foto2 || '', fotoEtq: a?.fotoEtq || '', _f: !!a?._f && a.fv === r.datos.fv, _n: true, _s: true } }).concat(locales)
       .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })); // orden del Excel; lo nuevo al final
     // 3) fotos que este teléfono aún no tiene
     for (const l of lotes(items.filter(i => i._n && i._s && !i._f))) {
-      const { data: f, error: e } = await sb.from('prendas').select('id,foto,etiqueta').in('id', l.map(i => String(i.id)));
+      const { data: f, error: e } = await sb.from('prendas').select('id,foto,foto2,etiqueta').in('id', l.map(i => String(i.id)));
       if (e) throw e;
       const m = new Map(f.map(r => [r.id, r]));
-      l.forEach(i => { i.foto = m.get(String(i.id))?.foto || ''; i.fotoEtq = m.get(String(i.id))?.etiqueta || ''; i._f = true });
+      l.forEach(i => { i.foto = m.get(String(i.id))?.foto || ''; i.foto2 = m.get(String(i.id))?.foto2 || ''; i.fotoEtq = m.get(String(i.id))?.etiqueta || ''; i._f = true });
     }
     await guardarLocal(); render(); candidatos(); await leerEquipo();
     $('nubeMsg').textContent = `Sesión iniciada como ${user.email}. Inventario compartido: ${items.length} prendas, actualizado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}.${sinCopia}`;
@@ -463,7 +466,7 @@ function limpiar(texto) {
 }
 
 // ---- enlazar una etiqueta escaneada con una prenda que ya está en el inventario (le agrega SKU, color y precio de etiqueta)
-const fotoHtml = i => i.foto || i.fotoEtq ? `<img src="${esc(i.foto || i.fotoEtq)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>';
+const fotoHtml = i => i.foto || i.foto2 || i.fotoEtq ? `<img src="${esc(i.foto || i.foto2 || i.fotoEtq)}" alt="Ampliar foto" loading="lazy">` : '<span class="ph"></span>';
 // Al escanear: si el SKU ya está enlazado muestra el precio de venta; si no, ofrece las prendas de esa marca y talla para enlazar.
 function candidatos() {
   const m = norm($('marca').value), t = norm($('talla').value), k = norm($('sku').value);
@@ -509,7 +512,7 @@ function render() {
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}${i.oculto ? ' · Oculta del catálogo' : ''}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
     ${sel ? `<label class="pick"><input type="checkbox" data-sel="${esc(i.id)}"${sel.has(String(i.id)) ? ' checked' : ''}>Seleccionar</label>` : `<div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}</div>`}
-    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="edi" data-id="${i.id}">Editar datos</button><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
+    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="lnk" data-id="${i.id}">Compartir prenda</button><button data-act="edi" data-id="${i.id}">Editar datos</button><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
@@ -543,6 +546,7 @@ const NUEVO = { sol: 'Solicitada', ent: 'En puesto', ven: 'Vendido', stk: 'En st
 $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
+  if (act === 'lnk') { compartir({ p: it.id }, `${it.marca} ${it.tipo}`); return }
   if (act === 'edi') { editId = it.id; for (const [id, c] of EDIT) $(id).value = it[c] ?? ''; $('editar').showModal(); return }
   if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
   if (act === 'sol') { // elegir a quién del equipo se le pide
@@ -562,7 +566,7 @@ $('list').onclick = async e => {
       if (error) { $('invMsg').textContent = 'No se pudo dividir: inicia sesión y revisa la conexión.'; return }
     }
     const base = limpio(it), partes = Array.from({ length: n }, (_, k) => fin({ ...base, ref: undefined, id: `${it.id}-u${k + 1}`, tipo: nombre, codigo: it.codigo ? `${it.codigo}-${k + 1}` : '',
-      usd: (it.usd || 0) / n, envio: (it.envio || 0) / n, msrp: (it.msrp || 0) / n, costo: (it.costo || 0) / n, original: Math.round((it.original || 0) / n), venta: precio, foto: '', fotoEtq: '', fv: Date.now() })); // sin fotos: la del pack no corresponde a una unidad suelta
+      usd: (it.usd || 0) / n, envio: (it.envio || 0) / n, msrp: (it.msrp || 0) / n, costo: (it.costo || 0) / n, original: Math.round((it.original || 0) / n), venta: precio, foto: '', foto2: '', fotoEtq: '', fv: Date.now() })); // sin fotos: la del pack no corresponde a una unidad suelta
     items.splice(items.indexOf(it), 1, ...partes); saveItems(...partes); render();
     $('selMsg').textContent = `Pack dividido en ${n} prendas de ${clp(precio)}.`; return;
   }
@@ -591,7 +595,7 @@ $('pedirNo').onclick = () => $('pedir').close();
 $('zoom').onclick = () => $('zoom').close();
 let fotosId = null; // por id: la sincronización reemplaza los objetos de la lista
 const fotosDe = () => items.find(x => x.id == fotosId);
-const pintarFotos = () => { const it = fotosDe(); for (const [id, c] of [['fPrenda', 'foto'], ['fEtq', 'fotoEtq']]) it?.[c] ? $(id).src = it[c] : $(id).removeAttribute('src') };
+const pintarFotos = () => { const it = fotosDe(); for (const [id, c] of [['fPrenda', 'foto'], ['fMarcaF', 'foto2'], ['fEtq', 'fotoEtq']]) it?.[c] ? $(id).src = it[c] : $(id).removeAttribute('src') };
 $('fotos').onchange = async e => {
   const f = e.target.files?.[0], campo = e.target.dataset.campo; e.target.value = ''; if (!f || !campo) return;
   const img = new Image(); img.src = URL.createObjectURL(f);
@@ -614,15 +618,17 @@ $('editarOk').onclick = () => {
   saveItems(it); render(); $('editar').close();
 };
 $('editarNo').onclick = () => $('editar').close();
-$('catBtn').onclick = async () => {
-  const url = new URL('catalogo.html', location.href); if ($('fMarca').value) url.searchParams.set('marca', $('fMarca').value);
-  if (ub) url.searchParams.set('donde', ub === 't' ? 'tienda' : 'bodega');
-  const w = String(cfg.miWsp).replace(/\D/g, ''); if (w) url.searchParams.set('w', w); // el cliente te escribe a ti por WhatsApp
+// Enlace al catálogo para un cliente: completo (con los filtros actuales) o directo a una prenda. Lleva el WhatsApp de quien comparte.
+async function compartir(params, titulo) {
+  const url = new URL('catalogo.html', location.href);
+  for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
+  const w = String(cfg.miWsp).replace(/\D/g, ''); if (w) url.searchParams.set('w', w);
   try {
-    if (navigator.share) await navigator.share({ title: 'Catálogo Marquitas', url: url.href });
-    else { await navigator.clipboard.writeText(url.href); $('invMsg').textContent = 'Enlace del catálogo copiado.' }
+    if (navigator.share) await navigator.share({ title: titulo, url: url.href });
+    else { await navigator.clipboard.writeText(url.href); $('selMsg').textContent = 'Enlace copiado.' }
   } catch {} // el usuario canceló el menú de compartir
-};
+}
+$('catBtn').onclick = () => compartir({ marca: $('fMarca').value, donde: { t: 'tienda', b: 'bodega' }[ub] }, 'Catálogo Marquitas');
 $('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);
 $('cli').onchange = () => { cfg.cli = $('cli').checked; saveCfg(); $('inv').classList.toggle('cli', cfg.cli) };
 

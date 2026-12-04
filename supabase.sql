@@ -69,3 +69,13 @@ create or replace function public.catalogo_fotos(ids text[]) returns table (id t
 language sql stable security definer set search_path = '' as $$
   select p.id, p.foto from public.prendas p
   where p.id = any(ids) and p.foto is not null and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+
+-- ===== Parte 5 (03/12/2026): segunda foto de la prenda (foto oficial de la marca) =====
+alter table public.prendas add column foto2 text;
+
+drop function public.catalogo_fotos(text[]);
+create function public.catalogo_fotos(ids text[]) returns table (id text, foto text, foto2 text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.foto, p.foto2 from public.prendas p
+  where p.id = any(ids) and (p.foto is not null or p.foto2 is not null) and p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
+grant execute on function public.catalogo_fotos(text[]) to anon, authenticated;

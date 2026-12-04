@@ -64,6 +64,7 @@ select{font-size:.9rem}
 .plist img{cursor:zoom-in}
 .precio{font-size:1.5rem}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;margin-bottom:10px;background:var(--card);border-radius:10px}
+.seg.dos{grid-template-columns:1fr 1fr}
 .seg button{min-height:40px;margin:0;padding:4px;border-radius:8px;background:none;font-weight:400;font-size:.9rem}
 .seg button[aria-pressed=true]{background:var(--fg);color:var(--bg);font-weight:600}
 .pick{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-height:44px;font-size:1rem;color:var(--fg)}
@@ -115,9 +116,10 @@ nav svg{width:26px;height:26px;fill:currentColor}
   </div>
 
   <h2>Costo</h2>
+  <div class="seg dos" id="mon" role="group" aria-label="Moneda del costo"><button data-mon="usd">Dólares (USD)</button><button data-mon="clp">Pesos (CLP)</button></div>
   <div class="group">
     <label>Pagado en tienda (USD)<input id="usd" inputmode="decimal" placeholder="0"></label>
-    <label>O costo total directo (CLP)<input id="costoClp" inputmode="numeric" placeholder="0"></label>
+    <label>Costo total (CLP)<input id="costoClp" inputmode="numeric" placeholder="0"></label>
     <label>Sales tax (%)<input id="tax" inputmode="decimal"></label>
     <label>Dólar (CLP)<input id="tc" inputmode="decimal"></label>
     <label>Envío por prenda (CLP)<input id="envio" inputmode="numeric"></label>
@@ -211,9 +213,10 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <label>Enlace oficial<input id="eEnlace" type="url" inputmode="url" autocapitalize="none" placeholder="https://…"></label>
   </div>
   <h2 style="margin-left:0">Costo</h2>
+  <div class="seg dos" id="eMon" role="group" aria-label="Moneda del costo"><button data-mon="usd">Dólares (USD)</button><button data-mon="clp">Pesos (CLP)</button></div>
   <div class="group">
     <label>Pagado en tienda (USD)<input id="eUsd" inputmode="decimal" placeholder="0"></label>
-    <label>O costo total directo (CLP)<input id="eCosto" inputmode="numeric" placeholder="0"></label>
+    <label>Costo total (CLP)<input id="eCosto" inputmode="numeric" placeholder="0"></label>
   </div>
   <div class="row"><button id="editarOk" class="primary">Guardar</button><button id="editarNo">Cancelar</button></div>
 </dialog>
@@ -405,8 +408,16 @@ function recalc() {
   $('res').dataset.luz = l;
   return r;
 }
-for (const [a, b] of [['usd', 'costoClp'], ['costoClp', 'usd'], ['eUsd', 'eCosto'], ['eCosto', 'eUsd']]) $(a).addEventListener('input', () => $(b).value = ''); // un costo borra el otro
+// Switch del costo: se ve un solo campo (dólares o pesos) y el otro se vacía. En pesos no aplican tax, dólar ni envío.
+function moneda(seg, idUsd, idClp, enClp) {
+  for (const b of $(seg).children) b.setAttribute('aria-pressed', (b.dataset.mon === 'clp') === enClp);
+  $(idUsd).parentElement.hidden = enClp; $(idClp).parentElement.hidden = !enClp; $(enClp ? idUsd : idClp).value = '';
+  if (seg === 'mon') { for (const k of ['tax', 'tc', 'envio']) $(k).parentElement.hidden = enClp; $('tcBtn').hidden = enClp; recalc() }
+}
+$('mon').onclick = e => e.target.dataset.mon && moneda('mon', 'usd', 'costoClp', e.target.dataset.mon === 'clp');
+$('eMon').onclick = e => e.target.dataset.mon && moneda('eMon', 'eUsd', 'eCosto', e.target.dataset.mon === 'clp');
 for (const k of ['usd', 'costoClp', 'tax', 'tc', 'envio', 'venta']) $(k).addEventListener('input', recalc);
+moneda('mon', 'usd', 'costoClp', false);
 
 // ---- IA (Gemini) ----
 async function gemini(parts, search) {
@@ -444,7 +455,7 @@ async function onPhoto(e) {
       { inline_data: { mime_type: 'image/jpeg', data: resize(img, 1280, .85).split(',')[1] } }]);
     for (const [k, id] of [['marca', 'marca'], ['tipo', 'tipo'], ['talla', 'talla'], ['color', 'color'], ['sku', 'sku'], ['msrp_usd', 'msrp']])
       if (d[k] != null) $(id).value = d[k];
-    if (!$('usd').value && !$('costoClp').value && d.msrp_usd) $('usd').value = d.msrp_usd;
+    if (!$('usd').value && !$('usd').parentElement.hidden && d.msrp_usd) $('usd').value = d.msrp_usd;
     $('msg').textContent = 'Etiqueta leída con IA. Revisa los datos y corrige el precio pagado.';
     recalc(); candidatos();
     if (!$('cand').hidden) { $('msg').textContent = 'Etiqueta leída con IA.'; $('prev').scrollIntoView({ block: 'start' }) }
@@ -562,7 +573,7 @@ $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
   if (act === 'lnk') { compartir({ p: it.id }, `${it.marca} ${it.tipo}`); return }
-  if (act === 'edi') { editId = it.id; for (const [id, c] of EDIT) $(id).value = it[c] ?? ''; $('eUsd').value = it.usd > 0 ? it.usd : ''; $('eCosto').value = it.usd > 0 ? '' : Math.round(it.costo || 0) || ''; $('editar').showModal(); return }
+  if (act === 'edi') { editId = it.id; for (const [id, c] of EDIT) $(id).value = it[c] ?? ''; moneda('eMon', 'eUsd', 'eCosto', !(it.usd > 0)); $('eUsd').value = it.usd > 0 ? it.usd : ''; $('eCosto').value = it.usd > 0 ? '' : Math.round(it.costo || 0) || ''; $('editar').showModal(); return }
   if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
   if (act === 'sol') { // elegir a quién del equipo se le pide
     const otros = equipo.filter(m => m.email !== user?.email && m.whatsapp);

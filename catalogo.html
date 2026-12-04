@@ -84,7 +84,7 @@ const visibles = () => {
   return prendas.filter(p => (!d || (d === 't') === !!p.tienda) && (!m || p.marca === m) && (!g || p.genero === g) && (!q || `${p.marca} ${p.tipo} ${p.codigo} ${p.color} ${p.talla}`.toLowerCase().includes(q)));
 };
 // Varias fotos por prenda (las nuestras y la de la marca; la etiqueta es privada); con más de una se deslizan de lado.
-const fotoHtml = p => { const f = fotos.get(p.id) || []; return `<div class="fig">${f.length ? `<div class="car">${f.map(u => `<img src="${esc(u)}" alt="Ampliar foto de ${esc(p.tipo)}">`).join('')}</div>${f.length > 1 ? `<button class="nav prev" aria-label="Foto anterior">‹</button><button class="nav next" aria-label="Foto siguiente">›</button><small>1 / ${f.length}</small>` : ''}` : '<span class="ph"></span>'}</div>` };
+const fotoHtml = p => { const f = fotos.get(p.id) || []; return `<div class="fig">${f.length ? `<div class="car">${f.map(u => `<img src="${esc(u)}" alt="Ampliar foto de ${esc(p.tipo)}">`).join('')}</div>${f.length > 1 ? '<button class="nav prev" aria-label="Foto anterior">‹</button><button class="nav next" aria-label="Foto siguiente">›</button>' : ''}<small>1 / ${f.length}</small>` : '<span class="ph"></span>'}</div>` };
 function render() {
   const v = visibles();
   $('msg').textContent = UNA ? (v.length ? '' : 'Esta prenda ya no está disponible.') : v.length ? `${v.length} prendas disponibles` : 'No hay prendas con ese filtro.';

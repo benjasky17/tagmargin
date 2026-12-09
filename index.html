@@ -165,6 +165,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <div id="selBar" hidden>
     <p id="selN" role="status"></p>
     <div class="row" style="margin-bottom:10px"><button id="selT" class="primary">Llevar a tienda</button><button id="selB">Devolver a bodega</button></div>
+    <button id="selP" style="margin-bottom:10px">Cambiar precio de venta</button>
     <div class="row"><button id="selAll">Marcar todas</button><button id="selNo">Cancelar</button></div>
   </div>
   <ul id="list" class="group plist"></ul>
@@ -567,6 +568,14 @@ const moverSel = (desde, a, texto, origen) => {
 };
 $('selT').onclick = () => moverSel(['En stock', 'Solicitada'], 'En puesto', 'llevadas a tienda', 'bodega');
 $('selB').onclick = () => moverSel(['En puesto'], 'En stock', 'devueltas a bodega', 'tienda');
+$('selP').onclick = () => { // el mismo precio de venta para todas las seleccionadas
+  const mov = items.filter(i => sel.has(String(i.id)));
+  if (!mov.length) { $('selN').textContent = 'Marca primero las prendas.'; return }
+  const v = Math.round(num(prompt(`Precio de venta en pesos para las ${mov.length} seleccionadas`, Math.round(mov[0].venta) || '')));
+  if (!(v > 0)) return;
+  mov.forEach(i => { i.venta = v; fin(i) }); saveItems(...mov); modoSel(false);
+  $('selMsg').textContent = `${mov.length} prendas ahora se venden a ${clp(v)}.`;
+};
 $('seg').onclick = e => { if (e.target.dataset.ub !== undefined) { ub = e.target.dataset.ub; render() } };
 // Flujo: En bodega → Solicitada (aviso por WhatsApp a quien elijas) → En tienda → Vendido
 const ACC = { 'En stock': [['sol', 'Solicitar'], ['ent', 'Llevar a tienda'], ['ven', 'Marcar vendida']], 'Solicitada': [['ent', 'Ya llegó a tienda'], ['stk', 'Cancelar solicitud']],

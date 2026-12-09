@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QR del catálogo Marquitas</title>
+<link rel="icon" href="icon.svg">
+<style>
+/* Siempre negro sobre blanco: es para imprimir y para que la cámara lo lea bien. */
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#000;text-align:center}
+main{max-width:480px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 24px 32px}
+h1{font-size:2rem;margin:0 0 4px}
+p{font-size:1.1rem;margin:0 0 16px}
+#qr svg{display:block;width:100%;height:auto}
+small{display:block;margin:12px 0 24px;word-break:break-all;color:#444}
+button,a{display:block;width:100%;min-height:44px;margin-top:10px;padding:12px;font:inherit;font-weight:600;border:0;border-radius:12px;background:#000;color:#fff;text-decoration:none}
+a{background:#eee;color:#000}
+@media print{button,a{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Marquitas</h1>
+  <p>Escanea para ver el catálogo</p>
+  <div id="qr" role="img" aria-label="Código QR del catálogo"></div>
+  <small id="url"></small>
+  <button onclick="print()">Imprimir o guardar como PDF</button>
+  <a href="./">Volver a la app</a>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+// Dirección fija: el QR impreso sirve mientras el catálogo viva en esta dirección.
+const URL_CAT = 'https://benjasky17.github.io/tagmargin/catalogo.html';
+const q = qrcode(0, 'M'); q.addData(URL_CAT); q.make();
+document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+document.getElementById('url').textContent = URL_CAT.replace('https://', '');
+</script>
+</body>
+</html>

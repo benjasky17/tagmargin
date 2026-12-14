@@ -166,6 +166,7 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <p id="selN" role="status"></p>
     <div class="row" style="margin-bottom:10px"><button id="selT" class="primary">Llevar a tienda</button><button id="selB">Devolver a bodega</button></div>
     <button id="selP" style="margin-bottom:10px">Cambiar precio de venta</button>
+    <button id="selR" style="margin-bottom:10px">Publicar en redes</button>
     <div class="row"><button id="selAll">Marcar todas</button><button id="selNo">Cancelar</button></div>
   </div>
   <ul id="list" class="group plist"></ul>
@@ -242,6 +243,15 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <label class="btn" id="fMasL">Agregar fotos<input class="vh" type="file" accept="image/*" multiple data-campo="extras"></label>
   <p class="note" style="margin:0 0 12px">Toca un recuadro para tomar o elegir la foto. Nuestras fotos y la de la marca se ven en el catálogo de clientes; la etiqueta la ve solo el equipo.</p>
   <button id="fotosOk" class="primary">Listo</button>
+</dialog>
+<dialog id="redes" class="hoja" aria-labelledby="redesT">
+  <h2 id="redesT" style="margin-left:0">Publicar en redes</h2>
+  <div class="row" style="align-items:flex-start;margin-bottom:10px"><img id="rPost" alt="Vista previa del post" style="width:58%;border-radius:8px"><img id="rHist" alt="Vista previa de la historia" style="width:38%;border-radius:8px"></div>
+  <p id="rMsg" class="note" role="status" style="margin:0 0 10px"></p>
+  <button id="rPostB" class="primary" style="margin-bottom:10px">Compartir como post</button>
+  <button id="rHistB" class="primary" style="margin-bottom:10px">Compartir como historia</button>
+  <p class="note" style="margin:0 0 10px">El texto de la publicación queda copiado: en Instagram o Facebook mantén apretado el cuadro de texto y elige Pegar.</p>
+  <button id="redesNo">Cerrar</button>
 </dialog>
 <nav aria-label="Secciones">
   <button data-tab="scan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9 4 7.5 6H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.500L15 4H9zm3 4.500a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>Escanear</button>
@@ -542,7 +552,7 @@ function render() {
       <small class="priv">Costo ${clp(i.costo)} · ${esc(i.fecha)}${i.oculto ? ' · Oculta del catálogo' : ''}</small></div>
     <div class="r priv"><b class="${luz(i.margen)}">${i.margen.toFixed(0)}%</b><small>${clp(i.ganancia)}</small></div>
     ${sel ? `<label class="pick"><input type="checkbox" data-sel="${esc(i.id)}"${sel.has(String(i.id)) ? ' checked' : ''}>Seleccionar</label>` : `<div class="acts">${(ACC[i.estado] || ACC['En stock']).map(([a, t]) => `<button data-act="${a}" data-id="${i.id}">${t}</button>`).join('')}</div>`}
-    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="lnk" data-id="${i.id}">Compartir prenda</button><button data-act="edi" data-id="${i.id}">Editar datos</button><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
+    <details class="mas priv"${sel ? ' hidden' : ''}><summary>Más opciones</summary><div class="acts"><button data-act="lnk" data-id="${i.id}">Compartir prenda</button><button data-act="red" data-id="${i.id}">Publicar en redes</button><button data-act="edi" data-id="${i.id}">Editar datos</button><button data-act="fot" data-id="${i.id}">Fotos</button><button data-act="pre" data-id="${i.id}">Cambiar precio</button><button data-act="ocu" data-id="${i.id}">${i.oculto ? 'Mostrar en catálogo' : 'Ocultar del catálogo'}</button><button data-act="div" data-id="${i.id}">Dividir pack</button><button data-act="del" data-id="${i.id}" class="red">Borrar</button></div></details>
   </li>`).join('') || `<li class="empty">${items.length ? 'Ninguna prenda coincide con la búsqueda.' : 'Aún no hay prendas. Escanea una etiqueta o importa tu Excel.'}</li>`;
 }
 for (const k of ['q', 'fMarca', 'fEstado']) $(k).addEventListener('input', render);
@@ -585,6 +595,7 @@ $('list').onclick = async e => {
   const { act, id } = e.target.dataset, i = items.findIndex(x => x.id == id); if (i < 0) return;
   const it = items[i]; $('invMsg').textContent = '';
   if (act === 'lnk') { compartir({ p: it.id }, `${it.marca} ${it.tipo}`); return }
+  if (act === 'red') { redes([it]); return }
   if (act === 'edi') { editId = it.id; for (const [id, c] of EDIT) $(id).value = it[c] ?? ''; moneda('eMon', 'eUsd', 'eCosto', !(it.usd > 0)); $('eUsd').value = it.usd > 0 ? it.usd : ''; $('eCosto').value = it.usd > 0 ? '' : Math.round(it.costo || 0) || ''; $('editar').showModal(); return }
   if (act === 'fot') { fotosId = it.id; $('fotosT').textContent = `${it.marca} ${it.tipo}`; pintarFotos(); $('fotos').showModal(); return }
   if (act === 'sol') { // elegir a quién del equipo se le pide
@@ -680,6 +691,58 @@ async function compartir(params, titulo) {
     else { await navigator.clipboard.writeText(url.href); $('selMsg').textContent = 'Enlace copiado.' }
   } catch {} // el usuario canceló el menú de compartir
 }
+// Publicar en redes: imagen lista para Instagram/Facebook con la foto, el precio de venta y los datos (nunca el costo ni la etiqueta).
+const AV = '"Avenir Next", Avenir, system-ui, sans-serif', DI = 'Didot, "Bodoni 72", Georgia, serif';
+async function pieza(it, H) { // H 1350: post 4:5 · H 1920: historia 9:16
+  const W = 1080, PH = H - (H > 1400 ? 520 : 300), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), img = new Image(); img.src = it.foto || it.foto2; await img.decode();
+  c.fillStyle = '#121E38'; c.fillRect(0, 0, W, H);
+  const s = Math.max(W / img.width, PH / img.height), w = img.width * s, h = img.height * s; // recorte tipo "cover"
+  c.drawImage(img, (W - w) / 2, (PH - h) * .45, w, h);
+  const top = H > 1400 ? 250 : 40; // en historias Instagram tapa la parte de arriba
+  const pill = (x0, y0, x1, y1, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, r); c.fill() };
+  c.textBaseline = 'middle'; c.textAlign = 'center';
+  const precio = clp(it.venta); c.font = `bold 58px ${AV}`; const tw = c.measureText(precio).width, x1 = W - 40;
+  pill(x1 - tw - 70, top, x1, top + 100, 22, '#F7EEE2'); c.fillStyle = '#121E38'; c.fillText(precio, x1 - (tw + 70) / 2, top + 52);
+  if (it.original > it.venta) {
+    const a = 'Antes ' + clp(it.original); c.font = `500 26px ${AV}`; const aw = c.measureText(a).width;
+    pill(x1 - aw - 40, top + 110, x1, top + 156, 14, '#121E38'); c.fillStyle = '#C9D3E6'; c.fillText(a, x1 - aw / 2 - 20, top + 133);
+    c.fillRect(x1 - aw - 26, top + 132, aw + 12, 2);
+  }
+  c.fillStyle = '#121E38'; c.fillRect(0, PH, W, H - PH); c.fillStyle = '#F2795F'; c.fillRect(0, PH, W, 6);
+  c.textAlign = 'left'; c.textBaseline = 'top';
+  c.font = `600 30px ${AV}`; c.fillText(String(it.marca || '').toUpperCase(), 60, PH + 40);
+  let tipo = String(it.tipo || '').split(',')[0]; c.font = `bold 58px ${DI}`; c.fillStyle = '#F7EEE2';
+  if (c.measureText(tipo).width > W - 120) { while (tipo.length > 3 && c.measureText(tipo + '…').width > W - 120) tipo = tipo.slice(0, -1); tipo += '…' }
+  c.fillText(tipo, 60, PH + 80);
+  c.font = `500 28px ${AV}`; c.fillStyle = '#C9D3E6'; c.fillText([it.talla && 'Talla ' + it.talla, it.genero, 'Original con etiqueta'].filter(Boolean).join(' · '), 60, PH + 170);
+  c.textAlign = 'right'; c.font = `600 28px ${AV}`; c.fillStyle = '#F7EEE2'; c.fillText('@marquitas_mia', W - 60, H > 1400 ? PH + 230 : PH + 170);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
+  return new File([blob], `marquitas-${String(it.marca || 'prenda').split(' ')[0].toLowerCase()}-${it.id}${H > 1400 ? '-historia' : ''}.jpg`, { type: 'image/jpeg' });
+}
+const textoRedes = l => (l.length === 1 ? (i => `${i.marca} ${i.tipo}\n${[i.talla && 'Talla ' + i.talla, i.genero].filter(Boolean).join(' · ')}\n${clp(i.venta)}${i.original > i.venta ? ' (antes ' + clp(i.original) + ')' : ''}`)(l[0])
+  : 'Llegaron marcas originales desde EE.UU.:\n' + l.map(i => `• ${i.marca} ${i.tipo}${i.talla ? ' · Talla ' + i.talla : ''} · ${clp(i.venta)}`).join('\n'))
+  + '\nOriginal con etiqueta, traída de EE.UU.\nPide por mensaje o WhatsApp. Catálogo completo: link en la bio\n#marquitasmia #ropademarca #ropaoriginal #puentealto';
+let red = { post: [], hist: [], txt: '' };
+async function redes(lista) {
+  const ok = lista.filter(i => i.foto || i.foto2).slice(0, 10); // carrusel de Instagram: máximo 10
+  const sin = lista.filter(i => !i.foto && !i.foto2).length;
+  if (!ok.length) { $('selMsg').textContent = 'Esas prendas no tienen foto nuestra ni de la marca. Agrégala en Más opciones → Fotos.'; $('selMsg').scrollIntoView({ block: 'center' }); return }
+  $('rMsg').textContent = 'Preparando imágenes…'; $('rPost').removeAttribute('src'); $('rHist').removeAttribute('src'); $('redes').showModal();
+  try { red = { post: await Promise.all(ok.map(i => pieza(i, 1350))), hist: await Promise.all(ok.map(i => pieza(i, 1920))), txt: textoRedes(ok) } }
+  catch { $('rMsg').textContent = 'No se pudo armar la imagen. Revisa la foto de la prenda.'; return }
+  $('rPost').src = URL.createObjectURL(red.post[0]); $('rHist').src = URL.createObjectURL(red.hist[0]);
+  $('rMsg').textContent = `${ok.length} ${ok.length === 1 ? 'prenda' : 'prendas'}${ok.length > 1 ? ' (post en carrusel)' : ''}.` + (sin ? ` ${sin === 1 ? '1 sin foto quedó fuera' : sin + ' sin foto quedaron fuera'}.` : '') + (lista.length - sin > 10 ? ' Máximo 10 por publicación.' : '');
+}
+const enviarRed = files => { // compartir debe partir directo del toque: las imágenes ya están listas
+  navigator.clipboard?.writeText(red.txt).catch(() => {});
+  if (navigator.canShare?.({ files })) navigator.share({ files }).catch(() => {});
+  else files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click() }); // computador: se descargan
+};
+$('rPostB').onclick = () => red.post.length && enviarRed(red.post);
+$('rHistB').onclick = () => red.hist.length && enviarRed(red.hist);
+$('redesNo').onclick = () => $('redes').close();
+$('selR').onclick = () => { const l = items.filter(i => sel.has(String(i.id))); if (!l.length) { $('selN').textContent = 'Marca primero las prendas.'; return } modoSel(false); redes(l) };
 $('catBtn').onclick = () => compartir({ marca: $('fMarca').value, donde: { t: 'tienda', b: 'bodega' }[ub] }, 'Catálogo Marquitas');
 $('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);
 $('cli').onchange = () => { cfg.cli = $('cli').checked; saveCfg(); $('inv').classList.toggle('cli', cfg.cli) };

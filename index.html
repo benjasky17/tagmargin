@@ -248,9 +248,12 @@ nav svg{width:26px;height:26px;fill:currentColor}
   <h2 id="redesT" style="margin-left:0">Publicar en redes</h2>
   <div class="row" style="align-items:flex-start;margin-bottom:10px"><img id="rPost" alt="Vista previa del post" style="width:58%;border-radius:8px"><img id="rHist" alt="Vista previa de la historia" style="width:38%;border-radius:8px"></div>
   <p id="rMsg" class="note" role="status" style="margin:0 0 10px"></p>
+  <label for="rTxt" style="display:block;margin-bottom:6px">Descripción de la publicación (puedes editarla)</label>
+  <textarea id="rTxt" rows="7" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:8px;margin-bottom:10px"></textarea>
+  <button id="rCopiar" style="margin-bottom:6px">Copiar texto</button>
   <button id="rPostB" class="primary" style="margin-bottom:10px">Compartir como post</button>
   <button id="rHistB" class="primary" style="margin-bottom:10px">Compartir como historia</button>
-  <p class="note" style="margin:0 0 10px">El texto de la publicación queda copiado: en Instagram o Facebook mantén apretado el cuadro de texto y elige Pegar.</p>
+  <p class="note" style="margin:0 0 10px">Al compartir, la descripción queda copiada: en Instagram o Facebook mantén apretado el cuadro de texto y elige Pegar.</p>
   <button id="redesNo">Cerrar</button>
 </dialog>
 <nav aria-label="Secciones">
@@ -729,20 +732,21 @@ async function redes(lista) {
   const ok = lista.filter(i => i.foto || i.foto2).slice(0, 10); // carrusel de Instagram: máximo 10
   const sin = lista.filter(i => !i.foto && !i.foto2).length;
   if (!ok.length) { $('selMsg').textContent = 'Esas prendas no tienen foto nuestra ni de la marca. Agrégala en Más opciones → Fotos.'; $('selMsg').scrollIntoView({ block: 'center' }); return }
-  $('rMsg').textContent = 'Preparando imágenes…'; $('rPost').removeAttribute('src'); $('rHist').removeAttribute('src'); $('redes').showModal();
+  $('rMsg').textContent = 'Preparando imágenes…'; $('rTxt').value = ''; $('rPost').removeAttribute('src'); $('rHist').removeAttribute('src'); $('redes').showModal();
   try { red = { post: await Promise.all(ok.map(i => pieza(i, 1350))), hist: await Promise.all(ok.map(i => pieza(i, 1920))), txt: textoRedes(ok) } }
   catch { $('rMsg').textContent = 'No se pudo armar la imagen. Revisa la foto de la prenda.'; return }
-  $('rPost').src = URL.createObjectURL(red.post[0]); $('rHist').src = URL.createObjectURL(red.hist[0]);
+  $('rTxt').value = red.txt; $('rPost').src = URL.createObjectURL(red.post[0]); $('rHist').src = URL.createObjectURL(red.hist[0]);
   $('rMsg').textContent = `${ok.length} ${ok.length === 1 ? 'prenda' : 'prendas'}${ok.length > 1 ? ' (post en carrusel)' : ''}.` + (sin ? ` ${sin === 1 ? '1 sin foto quedó fuera' : sin + ' sin foto quedaron fuera'}.` : '') + (lista.length - sin > 10 ? ' Máximo 10 por publicación.' : '');
 }
 const enviarRed = files => { // compartir debe partir directo del toque: las imágenes ya están listas
-  navigator.clipboard?.writeText(red.txt).catch(() => {});
+  navigator.clipboard?.writeText($('rTxt').value).catch(() => {});
   if (navigator.canShare?.({ files })) navigator.share({ files }).catch(() => {});
   else files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click() }); // computador: se descargan
 };
 $('rPostB').onclick = () => red.post.length && enviarRed(red.post);
 $('rHistB').onclick = () => red.hist.length && enviarRed(red.hist);
-$('redesNo').onclick = () => $('redes').close();
+$('rCopiar').onclick = () => navigator.clipboard?.writeText($('rTxt').value).then(() => $('rCopiar').textContent = 'Texto copiado ✓', () => { $('rTxt').select(); document.execCommand('copy') });
+$('redesNo').onclick = () => { $('redes').close(); $('rCopiar').textContent = 'Copiar texto' };
 $('selR').onclick = () => { const l = items.filter(i => sel.has(String(i.id))); if (!l.length) { $('selN').textContent = 'Marca primero las prendas.'; return } modoSel(false); redes(l) };
 $('catBtn').onclick = () => compartir({ marca: $('fMarca').value, donde: { t: 'tienda', b: 'bodega' }[ub] }, 'Catálogo Marquitas');
 $('cli').checked = cfg.cli; $('inv').classList.toggle('cli', cfg.cli);

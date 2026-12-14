@@ -325,6 +325,7 @@ async function leerEquipo() {
 // foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
 // _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
 const limpio = ({ foto, foto2, fotoEtq, extras, _n, _s, _f, _pf, ...d }) => d; // extras: más fotos nuestras de la misma prenda // foto2: foto oficial de la marca, también va al catálogo
+const FOTO_MAX = 1080; // ancho de Instagram: las fotos de prenda se publican en redes; la etiqueta sigue chica
 const MAX_EXTRAS = 5; // hasta 6 fotos nuestras por prenda: la principal y 5 más
 const lotes = (a, n = 20) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n)); // de a 20: las fotos pesan
 async function sync() {
@@ -655,10 +656,10 @@ $('fotos').onchange = async e => {
   try { await img.decode() } catch { return }
   const it = fotosDe(); if (!it) return;
   if (campo === 'extras') { // varias a la vez, hasta el máximo
-    const lista = [...(it.extras || []), resize(img, 480, .7)];
-    for (const g of [...archivos].slice(1)) { const i2 = new Image(); i2.src = URL.createObjectURL(g); try { await i2.decode(); lista.push(resize(i2, 480, .7)) } catch {} }
+    const lista = [...(it.extras || []), resize(img, FOTO_MAX, .8)];
+    for (const g of [...archivos].slice(1)) { const i2 = new Image(); i2.src = URL.createObjectURL(g); try { await i2.decode(); lista.push(resize(i2, FOTO_MAX, .8)) } catch {} }
     it.extras = lista.slice(0, MAX_EXTRAS);
-  } else it[campo] = resize(img, 480, .7);
+  } else it[campo] = resize(img, campo === 'fotoEtq' ? 480 : FOTO_MAX, campo === 'fotoEtq' ? .7 : .8);
   it.fv = Date.now(); it._pf = true;
   saveItems(it); pintarFotos(); render();
 };

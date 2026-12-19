@@ -832,7 +832,7 @@ async function verAfiche() {
 $('fAf').onclick = () => {
   const it = fotosDe(); if (!it?.foto) return;
   $('afProd').value = it.afProducto ?? 'Jabón espumoso para manos'; $('afAroma').value = it.aroma || ''; $('afNotas').value = it.notas || ''; $('afIco').checked = it.afIconos ?? true;
-  $('fAfBox').hidden = false; verAfiche(); $('afAroma').focus();
+  $('fAfBox').hidden = false; afUrl = ''; verAfiche(); $('afAroma').focus(); // sin vista previa lista, "Usar" no hace nada: nunca usa la de otra prenda
 };
 for (const id of ['afProd', 'afAroma', 'afNotas', 'afIco']) $(id).addEventListener('input', verAfiche);
 $('afNo').onclick = () => { $('fAfBox').hidden = true; afUrl = '' };

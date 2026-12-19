@@ -39,9 +39,13 @@ input,select{width:100%;min-height:44px;padding:0 12px;margin-bottom:10px;font:i
 #grid s{color:var(--mut);font-size:.8rem}
 .wa{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin-top:8px;padding:6px 10px;border-radius:10px;background:#25d366;color:#000;font-weight:600;font-size:.9rem;text-decoration:none;text-align:center}
 .wa svg{width:20px;height:20px;fill:currentColor;flex:none}
-#waF{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));margin:0;padding:6px 16px;min-height:50px;border-radius:99px;box-shadow:0 2px 10px #0006;font-size:1rem}
+button.wa{width:100%;border:0;font-family:inherit;cursor:pointer}
+#waF{width:auto;position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));margin:0;padding:6px 16px;min-height:50px;border-radius:99px;box-shadow:0 2px 10px #0006;font-size:1rem}
 main{padding-bottom:96px!important}
 dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:block;max-width:92vw;max-height:80vh;border-radius:12px}::backdrop{background:#000c}
+#elegir{width:min(92vw,360px);padding:16px;border-radius:16px;background:var(--card);color:var(--fg)}
+#elegir h2{font-size:1.1rem;margin:0 0 4px}
+#elegirNo{display:block;width:100%;min-height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--bg);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
@@ -58,7 +62,8 @@ dialog{border:0;padding:0;background:none;max-width:92vw}dialog img{display:bloc
   <p id="msg" role="status">Cargando catálogo…</p>
   <ul id="grid"></ul>
 </main>
-<a id="waF" class="wa" hidden target="_blank" rel="noopener"></a>
+<div id="waFbox"></div>
+<dialog id="elegir" aria-labelledby="elegirT"><h2 id="elegirT">¿A quién le escribes?</h2><div id="elegirOps"></div><button id="elegirNo" type="button">Cancelar</button></dialog>
 <dialog id="zoom" aria-label="Foto de la prenda"><img alt=""></dialog>
 <script>
 // Catálogo público: lee solo lo que exponen las funciones catalogo() y catalogo_fotos() (sin costos). La key es pública por diseño.
@@ -71,13 +76,25 @@ const clp = n => '$' + Math.round(n).toLocaleString('es-CL');
 let prendas = [], pidiendo = false;
 const fotos = new Map(); // id → data URL, o '' si no tiene
 
-// WhatsApp: el de quien compartió el enlace (?w=569...) o, si no trae, el contacto elegido en Ajustes de la app (QR, bio). Sin número no hay botones.
+// WhatsApp: el de quien compartió el enlace (?w=569...) o, si no trae, los contactos escritos en Ajustes de la app (QR, bio). Sin números no hay botones.
 const okW = n => n.length >= 8 && n.length <= 15;
 const wUrl = (new URLSearchParams(location.search).get('w') || '').replace(/\D/g, '');
-let W = '';
-const contacto = okW(wUrl) ? Promise.resolve(wUrl) : rpc('catalogo_contacto').then(n => String(n ?? '').replace(/\D/g, ''), () => ''); // sin la Parte 9 de supabase.sql: sin botones
+let C = []; // [{nombre, whatsapp}]: con más de uno, el cliente elige a quién escribirle
+const contactos = okW(wUrl) ? Promise.resolve([{ nombre: '', whatsapp: wUrl }])
+  : rpc('catalogo_contactos').then(l => (Array.isArray(l) ? l : []).map(c => ({ nombre: String(c.nombre || '').trim(), whatsapp: String(c.whatsapp || '').replace(/\D/g, '') })).filter(c => okW(c.whatsapp)), () => []); // sin la Parte 9 de supabase.sql: sin botones
 const ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 6.600 3 11c0 2.100.900 4 2.400 5.400L4.500 21l5-1.700c.800.200 1.600.300 2.500.300 5 0 9-3.600 9-8.600S17 3 12 3z"/></svg>';
-const wa = texto => `https://wa.me/${W}?text=${encodeURIComponent(texto)}`;
+const wa = (n, texto) => `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+// Un contacto: enlace directo. Varios: botón que abre la lista para elegir a quién escribirle.
+const botonWa = (texto, etiqueta, id = '') => C.length === 1
+  ? `<a class="wa"${id} target="_blank" rel="noopener" href="${esc(wa(C[0].whatsapp, texto))}">${ICO}${etiqueta}</a>`
+  : `<button type="button" class="wa"${id} data-msg="${esc(texto)}">${ICO}${etiqueta}</button>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.wa'); if (!b) return;
+  $('elegirOps').innerHTML = C.map(c => `<a class="wa" target="_blank" rel="noopener" href="${esc(wa(c.whatsapp, b.dataset.msg))}">${ICO}${esc(c.nombre || '+' + c.whatsapp)}</a>`).join('');
+  $('elegir').showModal();
+});
+$('elegir').onclick = e => { if (e.target === $('elegir') || e.target.closest('a.wa')) setTimeout(() => $('elegir').close()) }; // fuera de la lista o tras elegir
+$('elegirNo').onclick = () => $('elegir').close();
 const UNA = new URLSearchParams(location.search).get('p');
 if (UNA) { for (const id of ['q', 'fMarca', 'fGen', 'fDonde']) $(id).hidden = true; $('uno').hidden = false; $('uno').firstChild.href = 'catalogo.html' + (okW(wUrl) ? '?w=' + wUrl : '') }
 const visibles = () => {
@@ -96,7 +113,7 @@ function render() {
     ${p.tienda == null ? '' : `<small>${p.tienda ? 'En tienda ahora' : 'En bodega · por encargo'}</small>`}
     <span class="precio">${clp(p.venta)}</span>${p.original > p.venta ? `<s>Antes ${clp(p.original)}</s>` : ''}
     ${/^https?:\/\//i.test(p.enlace || '') ? `<a class="ofi" target="_blank" rel="noopener noreferrer" href="${esc(p.enlace)}">Ver en la página de la marca</a>` : ''}
-    ${W ? `<a class="wa" target="_blank" rel="noopener" href="${esc(wa(`Hola, me interesa esta prenda del catálogo Marquitas:\n${p.marca} ${p.tipo}${p.codigo ? ' (código ' + p.codigo + ')' : ''}${p.talla ? ', talla ' + p.talla : ''}\nPrecio: ${clp(p.venta)}\n${location.origin + location.pathname}?p=${encodeURIComponent(p.id)}`))}">${ICO}La quiero</a>` : ''}</div></li>`).join('');
+    ${C.length ? botonWa(`Hola, me interesa esta prenda del catálogo Marquitas:\n${p.marca} ${p.tipo}${p.codigo ? ' (código ' + p.codigo + ')' : ''}${p.talla ? ', talla ' + p.talla : ''}\nPrecio: ${clp(p.venta)}\n${location.origin + location.pathname}?p=${encodeURIComponent(p.id)}`, 'La quiero') : ''}</div></li>`).join('');
   cargarFotos();
 }
 // Las fotos se piden por tandas, primero las de lo que se está mirando.
@@ -126,8 +143,8 @@ $('grid').addEventListener('click', e => {
 $('grid').onclick = e => { if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } };
 $('zoom').onclick = () => $('zoom').close();
 
-Promise.all([rpc('catalogo'), contacto]).then(([r, n]) => {
-  if (okW(n)) { W = n; $('waF').href = wa('Hola, vi el catálogo de Marquitas y quiero consultar.'); $('waF').innerHTML = ICO + 'WhatsApp'; $('waF').hidden = false }
+Promise.all([rpc('catalogo'), contactos]).then(([r, l]) => {
+  C = l; if (C.length) $('waFbox').innerHTML = botonWa('Hola, vi el catálogo de Marquitas y quiero consultar.', 'WhatsApp', ' id="waF"');
   prendas = r.filter(p => p.venta > 0).sort((a, b) => a.marca.localeCompare(b.marca) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
   const marcas = [...new Set(prendas.map(p => p.marca).filter(Boolean))].sort();
   $('fMarca').innerHTML += marcas.map(m => `<option>${esc(m)}`).join('');

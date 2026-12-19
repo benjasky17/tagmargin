@@ -258,6 +258,18 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <p class="note" style="margin:6px 0 10px"><b>Antes de usarla, compárala con la prenda real:</b> mismo color, mismo logo y mismos detalles, y sin etiqueta de precio.</p>
     <div class="row" style="margin-bottom:12px"><button id="fIAusar" class="primary">Usar</button><button id="fIAno">Descartar</button></div>
   </div>
+  <button id="fAf" style="margin-bottom:10px">Crear afiche</button>
+  <div id="fAfBox" hidden>
+    <div class="group" style="margin-bottom:10px">
+      <label>Producto<input id="afProd" placeholder="Jabón espumoso para manos"></label>
+      <label>Aroma<input id="afAroma" placeholder="Peppermint Bark"></label>
+      <label>Huele a<input id="afNotas" placeholder="chocolate y menta"></label>
+      <label>Aloe, vitamina E y karité<input id="afIco" type="checkbox" checked style="flex:none;width:26px;height:26px"></label>
+    </div>
+    <img id="afPrev" alt="Vista previa del afiche" style="display:block;width:100%;aspect-ratio:1;border-radius:8px;margin-bottom:6px;background:var(--card)">
+    <p id="afMsg" class="note" role="status" style="margin:0 0 10px">Revisa el nombre, el aroma y el precio. Los íconos son los de los jabones espumosos: apágalos si el producto no los tiene.</p>
+    <div class="row" style="margin-bottom:12px"><button id="afUsar" class="primary">Usar como foto</button><button id="afNo">Cancelar</button></div>
+  </div>
   <h2 style="margin-left:0">Más fotos nuestras</h2>
   <div class="row3" id="fExtras"></div>
   <label class="btn" id="fMasL">Agregar fotos<input class="vh" type="file" accept="image/*" multiple data-campo="extras"></label>
@@ -706,7 +718,7 @@ const pintarFotos = () => { const it = fotosDe(); for (const [id, c] of [['fPren
   const ex = it?.extras || [];
   $('fExtras').innerHTML = ex.map((u, n) => `<div><img src="${esc(u)}" alt="Foto adicional ${n + 1}" style="display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:6px"><button class="mini" data-x="${n}">Quitar</button></div>`).join('');
   $('fMasL').hidden = ex.length >= MAX_EXTRAS;
-  $('fIA').hidden = !it?.foto; $('fIAres').hidden = true; $('fIAmsg').textContent = ''; mejora = '';
+  $('fIA').hidden = $('fAf').hidden = !it?.foto; $('fIAres').hidden = $('fAfBox').hidden = true; $('fIAmsg').textContent = ''; mejora = '';
 };
 // ---- mejorar "Nuestra foto" con el modelo de imagen de Gemini (Nano Banana 2). Puede cambiar el color: siempre se revisa antes de usar.
 const MODELO_IMG = 'gemini-3.1-flash-image';
@@ -748,7 +760,94 @@ $('fIAusar').onclick = () => {
   it.foto = mejora; it.fv = Date.now(); it._pf = true;
   saveItems(it); pintarFotos(); render();
 };
+// ---- afiche de producto (jabones y similares): la foto del producto con el aroma, a qué huele, beneficios y precio.
+// Cuadrado 1080: el catálogo recorta en cuadrado y así no se pierde nada. Fuentes del sistema de iPhone y Mac; en otros equipos usa parecidas.
+const AF = { vino: '#8E1537', oro: '#B0874F', rosa: '#C2185B', texto: '#3A2A2A' }, SCRIPT = '"Snell Roundhand", "Apple Chancery", "Brush Script MT", cursive';
+const lineas = (c, txt, ancho) => { // parte un texto en líneas que caben en el ancho
+  const out = []; let l = '';
+  for (const w of txt.split(/\s+/)) { const t = l ? l + ' ' + w : w; if (l && c.measureText(t).width > ancho) { out.push(l); l = w } else l = t }
+  return l ? [...out, l] : out;
+};
+const destello = (c, x, y, r) => { c.fillStyle = AF.oro; c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 - Math.PI / 2, d = k % 2 ? r * .22 : r; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d) } c.closePath(); c.fill() };
+const ICONOS = [ // íconos de línea, centrados en (x, y)
+  ['Con aloe', (c, x, y) => { c.moveTo(x, y + 28); c.lineTo(x, y - 4); c.moveTo(x, y + 6); c.quadraticCurveTo(x - 34, y + 4, x - 26, y - 26); c.quadraticCurveTo(x - 4, y - 18, x, y + 6); c.moveTo(x, y - 4); c.quadraticCurveTo(x + 30, y - 6, x + 24, y - 30); c.quadraticCurveTo(x + 2, y - 26, x, y - 4) }],
+  ['Vitamina E', (c, x, y) => { c.moveTo(x, y - 30); c.bezierCurveTo(x + 28, y - 2, x + 24, y + 26, x, y + 26); c.bezierCurveTo(x - 24, y + 26, x - 28, y - 2, x, y - 30); c.moveTo(x - 9, y + 4); c.quadraticCurveTo(x - 10, y + 14, x - 2, y + 17) }],
+  ['Extracto de karité', (c, x, y) => { c.ellipse(x - 11, y + 8, 14, 19, -.35, 0, Math.PI * 2); c.moveTo(x + 27, y + 8); c.ellipse(x + 13, y + 8, 14, 19, .35, 0, Math.PI * 2); c.moveTo(x, y - 12); c.quadraticCurveTo(x + 2, y - 30, x + 20, y - 32); c.quadraticCurveTo(x + 16, y - 16, x, y - 12) }],
+];
+async function afiche(src, { marca, producto, aroma, notas, precio, iconos }) {
+  const S = 1080, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), img = new Image(); img.src = src; await img.decode();
+  let g = c.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#FBF5F1'); g.addColorStop(1, '#F2E4DE'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  g = c.createRadialGradient(815, 560, 40, 815, 560, 520); g.addColorStop(0, '#F8D5DFB0'); g.addColorStop(1, '#F8D5DF00'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (marca) { c.font = `600 30px ${AV}`; const w = c.measureText(marca).width + 64; c.fillStyle = AF.rosa; c.beginPath(); c.roundRect((S - w) / 2, 24, w, 58, 10); c.fill(); c.fillStyle = '#fff'; c.fillText(marca, S / 2, 54) }
+  // aroma: las primeras palabras en letra de revista; la última, manuscrita y dorada
+  const pal = aroma.split(/\s+/).filter(Boolean), fin = pal.length > 1 ? pal.pop() : '', ini = pal.join(' ') + (fin ? ' ' : '');
+  let fs = 96; const anchoTit = () => { c.font = `700 ${fs}px ${DI}`; const a = c.measureText(ini).width; c.font = `${fs * 1.15}px ${SCRIPT}`; return [a, a + (fin ? c.measureText(fin).width : 0)] };
+  while (anchoTit()[1] > S - 100 && fs > 40) fs -= 4;
+  const [aIni, aTot] = anchoTit(), x0 = (S - aTot) / 2; c.textAlign = 'left';
+  c.font = `700 ${fs}px ${DI}`; c.fillStyle = AF.vino; c.fillText(ini, x0, 152);
+  if (fin) { c.font = `${fs * 1.15}px ${SCRIPT}`; c.fillStyle = AF.oro; c.fillText(fin, x0 + aIni, 160) }
+  c.textAlign = 'center';
+  if (producto) { c.font = `500 30px ${AV}`; const w = c.measureText(producto).width + 70; c.fillStyle = '#FFFFFFCC'; c.strokeStyle = AF.vino; c.lineWidth = 2; c.beginPath(); c.roundRect((S - w) / 2, 214, w, 54, 27); c.fill(); c.stroke(); c.fillStyle = AF.texto; c.fillText(producto, S / 2, 242) }
+  // la foto, en un marco blanco con sombra
+  const fx = 50, fy = 300, fw = 500, fh = 740, b = 12;
+  c.save(); c.shadowColor = '#5A1A2A40'; c.shadowBlur = 36; c.shadowOffsetY = 12; c.fillStyle = '#fff'; c.beginPath(); c.roundRect(fx, fy, fw, fh, 30); c.fill(); c.restore();
+  c.save(); c.beginPath(); c.roundRect(fx + b, fy + b, fw - 2 * b, fh - 2 * b, 22); c.clip();
+  const k = Math.max((fw - 2 * b) / img.width, (fh - 2 * b) / img.height), w = img.width * k, h = img.height * k;
+  c.drawImage(img, fx + b + (fw - 2 * b - w) / 2, fy + b + (fh - 2 * b - h) / 2, w, h); c.restore();
+  const cx = 815;
+  if (notas) { // "Un aroma irresistible a …" sobre una franja rosada
+    let f = 44, ls; do { c.font = `italic 700 ${f}px ${DI}`; ls = lineas(c, `Un aroma irresistible a ${notas}`, 400); f -= 2 } while (ls.length > 4 && f > 26);
+    const lh = f * 1.25, h2 = ls.length * lh + 40, y0 = 330;
+    c.save(); c.translate(cx, y0 + h2 / 2); c.rotate(-.025); c.fillStyle = '#F4C3D2B0'; c.beginPath(); c.roundRect(-225, -h2 / 2, 450, h2, 18); c.fill(); c.restore();
+    c.fillStyle = AF.vino; ls.forEach((l, n) => c.fillText(l, cx, y0 + 20 + lh / 2 + n * lh));
+  }
+  if (iconos) ICONOS.forEach(([txt, dib], n) => {
+    const x = cx + (n - 1) * 150, y = 650;
+    c.strokeStyle = AF.vino; c.lineWidth = 3; c.fillStyle = '#FFFFFFB0';
+    c.beginPath(); c.arc(x, y, 54, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.lineWidth = 3.5; c.lineJoin = c.lineCap = 'round'; dib(c, x, y); c.stroke();
+    c.font = `500 25px ${AV}`; c.fillStyle = AF.texto; lineas(c, txt, 140).forEach((l, m) => c.fillText(l, x, y + 86 + m * 30));
+  });
+  if (precio) { // sello del precio
+    const px = 600, py = 836, pw = 430, ph = 176;
+    g = c.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, '#A3123F'); g.addColorStop(1, '#7A0D2E');
+    c.fillStyle = g; c.strokeStyle = AF.oro; c.lineWidth = 5; c.beginPath(); c.roundRect(px, py, pw, ph, 40); c.fill(); c.stroke();
+    let f = 104; do { c.font = `700 ${f}px ${DI}`; f -= 4 } while (c.measureText(precio).width > pw - 110);
+    c.fillStyle = '#fff'; c.fillText(precio, px + pw / 2 + 18, py + ph / 2 + 4); destello(c, px + 52, py + ph / 2 - 6, 22);
+  }
+  destello(c, 70, 64, 24); destello(c, 1010, 70, 20); destello(c, 1032, 300, 13); destello(c, 570, 300, 11);
+  return cv.toDataURL('image/jpeg', .85);
+}
+const fuenteAf = it => it.afiche && it.extras?.[0] ? it.extras[0] : it.foto; // con afiche ya hecho, se rehace desde la foto original
+let afUrl = '', afTurno = 0;
+async function verAfiche() {
+  const it = fotosDe(); if (!it) return; const t = ++afTurno;
+  try {
+    const url = await afiche(fuenteAf(it), { marca: it.marca || '', producto: $('afProd').value.trim(), aroma: $('afAroma').value.trim() || it.tipo || '', notas: $('afNotas').value.trim(), precio: it.venta > 0 ? clp(it.venta) : '', iconos: $('afIco').checked });
+    if (t === afTurno) { afUrl = url; $('afPrev').src = url }
+  } catch { $('afMsg').textContent = 'No se pudo leer la foto. Vuelve a subirla e inténtalo otra vez.' }
+}
+$('fAf').onclick = () => {
+  const it = fotosDe(); if (!it?.foto) return;
+  $('afProd').value = it.afProducto ?? 'Jabón espumoso para manos'; $('afAroma').value = it.aroma || ''; $('afNotas').value = it.notas || ''; $('afIco').checked = it.afIconos ?? true;
+  $('fAfBox').hidden = false; verAfiche(); $('afAroma').focus();
+};
+for (const id of ['afProd', 'afAroma', 'afNotas', 'afIco']) $(id).addEventListener('input', verAfiche);
+$('afNo').onclick = () => { $('fAfBox').hidden = true; afUrl = '' };
+$('afUsar').onclick = () => {
+  const it = fotosDe(); if (!it || !afUrl) return;
+  if (!it.afiche) { // la foto original queda primera en "Más fotos": de ahí se rehace el afiche si hay que corregirlo
+    const ex = it.extras || [];
+    if (ex.length >= MAX_EXTRAS) { $('afMsg').textContent = 'No queda espacio en "Más fotos" para guardar la foto original. Quita una y vuelve a intentarlo.'; return }
+    it.extras = [it.foto, ...ex];
+  }
+  Object.assign(it, { foto: afUrl, afiche: true, afProducto: $('afProd').value.trim(), aroma: $('afAroma').value.trim(), notas: $('afNotas').value.trim(), afIconos: $('afIco').checked, fv: Date.now(), _pf: true });
+  saveItems(it); pintarFotos(); render();
+};
 $('fotos').onchange = async e => {
+  if (e.target.type !== 'file') return; // los campos del afiche también avisan "change"
   const archivos = [...(e.target.files || [])], f = archivos[0], campo = e.target.dataset.campo; e.target.value = ''; if (!f || !campo) return;
   const img = new Image(); img.src = URL.createObjectURL(f);
   try { await img.decode() } catch { return }

@@ -194,12 +194,18 @@ nav svg{width:26px;height:26px;fill:currentColor}
   </div>
   <p class="note">Tu nombre y tu WhatsApp los ve el equipo: así pueden elegirte al tocar "Solicitar". Escribe el número con código de país, sin + ni espacios.</p>
   <h2>Catálogo de clientes</h2>
-  <div class="group" id="contactos">
-    <div class="cto"><input aria-label="Nombre del contacto 1" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 1" type="tel" placeholder="56912345678" disabled></div>
-    <div class="cto"><input aria-label="Nombre del contacto 2" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 2" type="tel" placeholder="56912345678" disabled></div>
-    <div class="cto"><input aria-label="Nombre del contacto 3" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 3" type="tel" placeholder="56912345678" disabled></div>
+  <div id="contactos">
+    <div class="group">
+      <label>Atiende el catálogo<select id="ctoActivo" disabled><option value="">Nadie</select></label>
+    </div>
+    <p id="contactoMsg" class="note" role="status">Los clientes que tocan "La quiero" en una prenda le escriben por WhatsApp a esta persona. Si compartes un enlace desde el inventario, te escriben a ti.</p>
+    <div class="group">
+      <div class="cto"><input aria-label="Nombre del contacto 1" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 1" type="tel" placeholder="56912345678" disabled></div>
+      <div class="cto"><input aria-label="Nombre del contacto 2" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 2" type="tel" placeholder="56912345678" disabled></div>
+      <div class="cto"><input aria-label="Nombre del contacto 3" placeholder="Nombre" autocapitalize="words" disabled><input aria-label="WhatsApp del contacto 3" type="tel" placeholder="56912345678" disabled></div>
+    </div>
+    <p class="note">Hasta 3 personas para elegir arriba. Número con código de país, sin + ni espacios.</p>
   </div>
-  <p id="contactoMsg" class="note" role="status">Contactos por WhatsApp: al tocar "La quiero" en una prenda del catálogo, el cliente elige a quién escribirle. Número con código de país, sin + ni espacios. Si compartes un enlace desde el inventario, te escriben a ti.</p>
   <button onclick="location.href='qr.html'">QR del catálogo para imprimir</button>
   <p class="note">El QR es siempre el mismo: se imprime una vez y los clientes lo escanean en el puesto para ver las prendas.</p>
   <h2>Inteligencia artificial</h2>
@@ -340,25 +346,38 @@ async function leerEquipo() {
   $('nombre').value = cfg.nombre; $('miWsp').value = cfg.miWsp;
   if ((!yo.nombre && cfg.nombre) || (!yo.whatsapp && cfg.miWsp)) guardarPerfil(); // lo que este teléfono ya tenía escrito
 }
-// Contactos del catálogo: hasta 3 personas a las que los clientes escriben por WhatsApp (QR y enlaces sin número). Valen para todo el equipo.
+// Contactos del catálogo: hasta 3 personas guardadas (solo las ve el equipo) y una elegida que atiende a los clientes (QR y enlaces sin número).
+// En la nube: "contactos_lista" = las 3 · "contactos_catalogo" = [la elegida], lo único que lee el catálogo público.
 const NOTA_CONTACTO = $('contactoMsg').textContent, CTOS = [...document.querySelectorAll('.cto')];
+const filasCto = () => CTOS.map(f => ({ nombre: f.children[0].value.trim(), whatsapp: f.children[1].value.replace(/\D/g, '') }));
+const okWsp = w => w.length >= 8 && w.length <= 15;
+function opcionesCto(sel) { // sel: número de fila elegida ('' = nadie)
+  const s = $('ctoActivo');
+  s.innerHTML = '<option value="">Nadie</option>' + filasCto().map((c, i) => okWsp(c.whatsapp) ? `<option value="${i}">${esc(c.nombre || c.whatsapp)}</option>` : '').join('');
+  s.value = s.querySelector(`option[value="${sel}"]`) ? sel : '';
+}
+const guardarCto = filas => { const a = filas[$('ctoActivo').value]; return sb.from('ajustes').upsert([{ clave: 'contactos_lista', valor: filas.filter(c => c.whatsapp) }, { clave: 'contactos_catalogo', valor: a ? [a] : [] }]) };
 async function leerContacto() {
   if ($('contactos').contains(document.activeElement)) return; // no pisar lo que se está escribiendo
-  const { data, error } = await sb.from('ajustes').select('valor').eq('clave', 'contactos_catalogo').maybeSingle();
+  const { data, error } = await sb.from('ajustes').select('clave,valor').in('clave', ['contactos_lista', 'contactos_catalogo']);
   if (error) { $('contactoMsg').textContent = /ajustes/.test(error.message || '') ? 'Falta un paso: ejecutar la Parte 9 de supabase.sql en Supabase → SQL Editor.' : 'No se pudieron leer los contactos. Revisa tu conexión.'; return }
-  const lista = Array.isArray(data?.valor) ? data.valor : [];
+  const v = k => { const x = data.find(r => r.clave === k)?.valor; return Array.isArray(x) ? x : null };
+  const cat = v('contactos_catalogo') || [], lista = v('contactos_lista') || cat; // antes había una sola lista y el cliente elegía entre todos
   CTOS.forEach((f, i) => { const [n, w] = f.children; n.value = lista[i]?.nombre || ''; w.value = lista[i]?.whatsapp || ''; n.disabled = w.disabled = false });
+  const i = lista.findIndex(c => c.whatsapp === cat[0]?.whatsapp);
+  opcionesCto(i < 0 ? '' : String(i)); $('ctoActivo').disabled = false;
   $('contactoMsg').textContent = NOTA_CONTACTO;
+  if (!v('contactos_lista') && cat.length > 1) guardarCto(filasCto()); // pasar al formato nuevo: atiende el primero, como ya mostraba el catálogo
 }
-$('contactos').addEventListener('change', async () => {
-  const filas = CTOS.map(f => ({ nombre: f.children[0].value.trim(), whatsapp: f.children[1].value.replace(/\D/g, '') }));
-  const malos = filas.filter(c => c.whatsapp && (c.whatsapp.length < 8 || c.whatsapp.length > 15));
+$('contactos').addEventListener('change', async e => {
+  const filas = filasCto(), malos = filas.filter(c => c.whatsapp && !okWsp(c.whatsapp));
   if (malos.length) { $('contactoMsg').textContent = `Revisa el WhatsApp de ${malos.map(c => c.nombre || c.whatsapp).join(', ')}: va con código de país, por ejemplo 56912345678.`; return }
-  const lista = filas.filter(c => c.whatsapp);
-  const { error } = await sb.from('ajustes').upsert({ clave: 'contactos_catalogo', valor: lista });
+  if (e.target !== $('ctoActivo')) opcionesCto($('ctoActivo').value); // cambió un nombre o un número: el selector se actualiza
+  const { error } = await guardarCto(filas);
   if (error) { $('contactoMsg').textContent = 'No se pudieron guardar los contactos. Revisa tu conexión e inténtalo otra vez.'; return }
   CTOS.forEach((f, i) => { f.children[1].value = filas[i].whatsapp });
-  $('contactoMsg').textContent = lista.length ? `Guardado. En el catálogo, los clientes eligen entre: ${lista.map(c => c.nombre || c.whatsapp).join(', ')}.` : 'Guardado. Sin contactos, el catálogo no muestra botones de WhatsApp, salvo en enlaces que compartas desde el inventario.';
+  const a = filas[$('ctoActivo').value];
+  $('contactoMsg').textContent = a ? `Guardado. Los clientes del catálogo le escriben a ${a.nombre || a.whatsapp}.` : 'Guardado. Nadie atiende el catálogo: no se muestran botones de WhatsApp, salvo en enlaces que compartas desde el inventario.';
 });
 // foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
 // _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
@@ -408,7 +427,7 @@ async function sync() {
 }
 if (sb) {
   $('cuenta').hidden = $('catBtn').hidden = false;
-  const pintar = () => { $('loginBox').hidden = !!user; $('loginBtn').textContent = user ? 'Cerrar sesión' : 'Iniciar sesión'; if (!user) { $('nubeMsg').textContent = 'Sin sesión: el inventario queda solo en este teléfono.'; CTOS.forEach(f => { for (const x of f.children) x.disabled = true }); $('contactoMsg').textContent = 'Inicia sesión para ver y cambiar los contactos de WhatsApp del catálogo.' } };
+  const pintar = () => { $('loginBox').hidden = !!user; $('loginBtn').textContent = user ? 'Cerrar sesión' : 'Iniciar sesión'; if (!user) { $('nubeMsg').textContent = 'Sin sesión: el inventario queda solo en este teléfono.'; $('ctoActivo').disabled = true; CTOS.forEach(f => { for (const x of f.children) x.disabled = true }); $('contactoMsg').textContent = 'Inicia sesión para ver y cambiar los contactos de WhatsApp del catálogo.' } };
   sb.auth.onAuthStateChange((_e, ses) => { user = ses?.user || null; pintar(); setTimeout(sync) }); // setTimeout: no llamar a Supabase dentro del callback
   $('loginBtn').onclick = async () => {
     if (user) return sb.auth.signOut();

@@ -331,11 +331,27 @@ async function leerEquipo() {
   const { data } = await sb.from('equipo').select('email,nombre,whatsapp');
   if (!data) return;
   equipo = data; localStorage.setItem('tm_equipo', JSON.stringify(data));
+  leerContacto().catch(() => {});
   const yo = data.find(m => m.email === user.email); if (!yo) return;
   if (yo.nombre) cfg.nombre = yo.nombre; if (yo.whatsapp) cfg.miWsp = yo.whatsapp; saveCfg();
   $('nombre').value = cfg.nombre; $('miWsp').value = cfg.miWsp;
   if ((!yo.nombre && cfg.nombre) || (!yo.whatsapp && cfg.miWsp)) guardarPerfil(); // lo que este teléfono ya tenía escrito
 }
+// Contacto del catálogo: a quién le escriben los clientes por WhatsApp (QR y enlaces sin número). Vale para todo el equipo.
+const NOTA_CONTACTO = $('contactoMsg').textContent;
+async function leerContacto() {
+  const s = $('contactoCat');
+  s.innerHTML = '<option value="">Nadie</option>' + equipo.map(m => `<option value="${esc(m.email)}"${m.whatsapp ? '' : ' disabled'}>${esc(m.nombre || m.email)}${m.whatsapp ? '' : ' (sin WhatsApp)'}</option>`).join('');
+  const { data, error } = await sb.from('ajustes').select('valor').eq('clave', 'contacto_catalogo').maybeSingle();
+  if (error) { s.disabled = true; $('contactoMsg').textContent = /ajustes/.test(error.message || '') ? 'Falta un paso: ejecutar la Parte 9 de supabase.sql en Supabase → SQL Editor.' : 'No se pudo leer el contacto. Revisa tu conexión.'; return }
+  s.value = data?.valor || ''; s.disabled = false; $('contactoMsg').textContent = NOTA_CONTACTO;
+}
+$('contactoCat').onchange = async () => {
+  const s = $('contactoCat'), nom = s.selectedOptions[0].text;
+  const { error } = await sb.from('ajustes').upsert({ clave: 'contacto_catalogo', valor: s.value || null });
+  $('contactoMsg').textContent = error ? 'No se pudo guardar el contacto. Revisa tu conexión e inténtalo otra vez.'
+    : s.value ? `Listo: los clientes del catálogo le escribirán a ${nom}.` : 'Listo: el catálogo ya no muestra botones de WhatsApp, salvo en enlaces que compartas desde el inventario.';
+};
 // foto: la prenda (va al catálogo de clientes) · fotoEtq: la etiqueta (solo equipo) · fv: versión de fotos, avisa a los otros teléfonos que cambiaron
 // _n: ya existe en la nube · _s: sin cambios pendientes · _f: fotos al día · _pf: fotos cambiadas aquí, por subir
 const limpio = ({ foto, foto2, fotoEtq, extras, _n, _s, _f, _pf, ...d }) => d; // extras: más fotos nuestras de la misma prenda // foto2: foto oficial de la marca, también va al catálogo
@@ -384,7 +400,7 @@ async function sync() {
 }
 if (sb) {
   $('cuenta').hidden = $('catBtn').hidden = false;
-  const pintar = () => { $('loginBox').hidden = !!user; $('loginBtn').textContent = user ? 'Cerrar sesión' : 'Iniciar sesión'; if (!user) $('nubeMsg').textContent = 'Sin sesión: el inventario queda solo en este teléfono.' };
+  const pintar = () => { $('loginBox').hidden = !!user; $('loginBtn').textContent = user ? 'Cerrar sesión' : 'Iniciar sesión'; if (!user) { $('nubeMsg').textContent = 'Sin sesión: el inventario queda solo en este teléfono.'; $('contactoCat').disabled = true; $('contactoMsg').textContent = 'Inicia sesión para ver y elegir a quién le escriben los clientes del catálogo.' } };
   sb.auth.onAuthStateChange((_e, ses) => { user = ses?.user || null; pintar(); setTimeout(sync) }); // setTimeout: no llamar a Supabase dentro del callback
   $('loginBtn').onclick = async () => {
     if (user) return sb.auth.signOut();

@@ -71,13 +71,15 @@ const clp = n => '$' + Math.round(n).toLocaleString('es-CL');
 let prendas = [], pidiendo = false;
 const fotos = new Map(); // id → data URL, o '' si no tiene
 
-// WhatsApp de quien compartió el enlace (?w=569...). Sin número no se muestran los botones.
-const W = (new URLSearchParams(location.search).get('w') || '').replace(/\D/g, ''), hayW = W.length >= 8 && W.length <= 15;
+// WhatsApp: el de quien compartió el enlace (?w=569...) o, si no trae, el contacto elegido en Ajustes de la app (QR, bio). Sin número no hay botones.
+const okW = n => n.length >= 8 && n.length <= 15;
+const wUrl = (new URLSearchParams(location.search).get('w') || '').replace(/\D/g, '');
+let W = '';
+const contacto = okW(wUrl) ? Promise.resolve(wUrl) : rpc('catalogo_contacto').then(n => String(n ?? '').replace(/\D/g, ''), () => ''); // sin la Parte 9 de supabase.sql: sin botones
 const ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C7 3 3 6.600 3 11c0 2.100.900 4 2.400 5.400L4.500 21l5-1.700c.800.200 1.600.300 2.500.300 5 0 9-3.600 9-8.600S17 3 12 3z"/></svg>';
 const wa = texto => `https://wa.me/${W}?text=${encodeURIComponent(texto)}`;
-if (hayW) { $('waF').href = wa('Hola, vi el catálogo de Marquitas y quiero consultar.'); $('waF').innerHTML = ICO + 'WhatsApp'; $('waF').hidden = false }
 const UNA = new URLSearchParams(location.search).get('p');
-if (UNA) { for (const id of ['q', 'fMarca', 'fGen', 'fDonde']) $(id).hidden = true; $('uno').hidden = false; $('uno').firstChild.href = 'catalogo.html' + (hayW ? '?w=' + W : '') }
+if (UNA) { for (const id of ['q', 'fMarca', 'fGen', 'fDonde']) $(id).hidden = true; $('uno').hidden = false; $('uno').firstChild.href = 'catalogo.html' + (okW(wUrl) ? '?w=' + wUrl : '') }
 const visibles = () => {
   const q = $('q').value.toLowerCase(), m = $('fMarca').value, g = $('fGen').value, d = $('fDonde').value;
   if (UNA) return prendas.filter(p => p.id === UNA); // enlace directo a una prenda
@@ -94,7 +96,7 @@ function render() {
     ${p.tienda == null ? '' : `<small>${p.tienda ? 'En tienda ahora' : 'En bodega · por encargo'}</small>`}
     <span class="precio">${clp(p.venta)}</span>${p.original > p.venta ? `<s>Antes ${clp(p.original)}</s>` : ''}
     ${/^https?:\/\//i.test(p.enlace || '') ? `<a class="ofi" target="_blank" rel="noopener noreferrer" href="${esc(p.enlace)}">Ver en la página de la marca</a>` : ''}
-    ${hayW ? `<a class="wa" target="_blank" rel="noopener" href="${esc(wa(`Hola, me interesa esta prenda del catálogo Marquitas:\n${p.marca} ${p.tipo}${p.codigo ? ' (código ' + p.codigo + ')' : ''}${p.talla ? ', talla ' + p.talla : ''}\nPrecio: ${clp(p.venta)}`))}">${ICO}La quiero</a>` : ''}</div></li>`).join('');
+    ${W ? `<a class="wa" target="_blank" rel="noopener" href="${esc(wa(`Hola, me interesa esta prenda del catálogo Marquitas:\n${p.marca} ${p.tipo}${p.codigo ? ' (código ' + p.codigo + ')' : ''}${p.talla ? ', talla ' + p.talla : ''}\nPrecio: ${clp(p.venta)}\n${location.origin + location.pathname}?p=${encodeURIComponent(p.id)}`))}">${ICO}La quiero</a>` : ''}</div></li>`).join('');
   cargarFotos();
 }
 // Las fotos se piden por tandas, primero las de lo que se está mirando.
@@ -124,7 +126,8 @@ $('grid').addEventListener('click', e => {
 $('grid').onclick = e => { if (e.target.tagName === 'IMG') { $('zoom').firstChild.src = e.target.src; $('zoom').showModal() } };
 $('zoom').onclick = () => $('zoom').close();
 
-rpc('catalogo').then(r => {
+Promise.all([rpc('catalogo'), contacto]).then(([r, n]) => {
+  if (okW(n)) { W = n; $('waF').href = wa('Hola, vi el catálogo de Marquitas y quiero consultar.'); $('waF').innerHTML = ICO + 'WhatsApp'; $('waF').hidden = false }
   prendas = r.filter(p => p.venta > 0).sort((a, b) => a.marca.localeCompare(b.marca) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
   const marcas = [...new Set(prendas.map(p => p.marca).filter(Boolean))].sort();
   $('fMarca').innerHTML += marcas.map(m => `<option>${esc(m)}`).join('');

@@ -108,3 +108,18 @@ language sql stable security definer set search_path = '' as $$
          (p.datos->>'venta')::numeric, (p.datos->>'original')::numeric, p.datos->>'estado' = 'En puesto', p.datos->>'enlace'
   from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
 grant execute on function public.catalogo() to anon, authenticated;
+
+-- ===== Parte 9 (19/12/2026): contacto del catálogo por WhatsApp, elegido en Ajustes =====
+-- Ajustes compartidos del equipo (clave → valor). "contacto_catalogo" guarda el correo del integrante que atiende a los clientes.
+create table public.ajustes (clave text primary key, valor text);
+alter table public.ajustes enable row level security;
+create policy "el equipo lee y cambia los ajustes" on public.ajustes for all to authenticated
+  using (public.es_equipo()) with check (public.es_equipo());
+grant select, insert, update on public.ajustes to authenticated;
+
+-- El catálogo público recibe solo el WhatsApp de esa persona; nunca su correo. Sigue al número que ella tenga en Ajustes → Equipo.
+create function public.catalogo_contacto() returns text
+language sql stable security definer set search_path = '' as $$
+  select e.whatsapp from public.ajustes a join public.equipo e on e.email = a.valor
+  where a.clave = 'contacto_catalogo' and e.whatsapp is not null $$;
+grant execute on function public.catalogo_contacto() to anon, authenticated;

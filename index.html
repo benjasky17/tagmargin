@@ -367,7 +367,7 @@ async function leerContacto() {
   const i = lista.findIndex(c => c.whatsapp === cat[0]?.whatsapp);
   opcionesCto(i < 0 ? '' : String(i)); $('ctoActivo').disabled = false;
   $('contactoMsg').textContent = NOTA_CONTACTO;
-  if (!v('contactos_lista') && cat.length > 1) guardarCto(filasCto()); // pasar al formato nuevo: atiende el primero, como ya mostraba el catálogo
+  if (!v('contactos_lista') && cat.length > 1) guardarCto(filasCto()).then(() => {}, () => {}); // sin .then la consulta no se envía; pasar al formato nuevo: atiende el primero, como ya mostraba el catálogo
 }
 $('contactos').addEventListener('change', async e => {
   const filas = filasCto(), malos = filas.filter(c => c.whatsapp && !okWsp(c.whatsapp));

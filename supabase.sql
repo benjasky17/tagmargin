@@ -109,17 +109,18 @@ language sql stable security definer set search_path = '' as $$
   from public.prendas p where p.datos->>'estado' in ('En stock', 'Solicitada', 'En puesto') and p.datos->>'oculto' is distinct from 'true' $$;
 grant execute on function public.catalogo() to anon, authenticated;
 
--- ===== Parte 9 (19/12/2026): contacto del catálogo por WhatsApp, elegido en Ajustes =====
--- Ajustes compartidos del equipo (clave → valor). "contacto_catalogo" guarda el correo del integrante que atiende a los clientes.
-create table public.ajustes (clave text primary key, valor text);
+-- ===== Parte 9 (19/12/2026): contactos del catálogo por WhatsApp, escritos en Ajustes =====
+-- Ajustes compartidos del equipo (clave → valor). "contactos_catalogo": [{"nombre": "...", "whatsapp": "569..."}], hasta 3.
+create table public.ajustes (clave text primary key, valor jsonb);
 alter table public.ajustes enable row level security;
 create policy "el equipo lee y cambia los ajustes" on public.ajustes for all to authenticated
   using (public.es_equipo()) with check (public.es_equipo());
 grant select, insert, update on public.ajustes to authenticated;
 
--- El catálogo público recibe solo el WhatsApp de esa persona; nunca su correo. Sigue al número que ella tenga en Ajustes → Equipo.
-create function public.catalogo_contacto() returns text
+-- El catálogo público recibe solo nombre y WhatsApp de cada contacto; el cliente elige a quién escribirle.
+create function public.catalogo_contactos() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select e.whatsapp from public.ajustes a join public.equipo e on e.email = a.valor
-  where a.clave = 'contacto_catalogo' and e.whatsapp is not null $$;
-grant execute on function public.catalogo_contacto() to anon, authenticated;
+  select coalesce(jsonb_agg(jsonb_build_object('nombre', c->>'nombre', 'whatsapp', c->>'whatsapp') order by n), '[]'::jsonb)
+  from public.ajustes a, jsonb_array_elements(a.valor) with ordinality as x(c, n)
+  where a.clave = 'contactos_catalogo' and jsonb_typeof(a.valor) = 'array' and coalesce(c->>'whatsapp', '') <> '' $$;
+grant execute on function public.catalogo_contactos() to anon, authenticated;

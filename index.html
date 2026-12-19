@@ -701,6 +701,7 @@ $('fIA').onclick = async () => {
         generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1' } } })
     });
     const j = await r.json();
+    if (r.status === 429 && /free_tier/.test(j.error?.message)) throw new Error('tu key de Gemini es gratuita y no incluye generar imágenes. Activa la facturación de la key en aistudio.google.com o usa Gemini a mano.');
     if (!r.ok) throw new Error(j.error?.message || 'Error ' + r.status);
     const p = (j.candidates?.[0]?.content?.parts || []).map(p => p.inlineData || p.inline_data).find(Boolean);
     if (!p) throw new Error('La IA no devolvió una imagen. Prueba otra vez.');

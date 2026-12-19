@@ -193,6 +193,10 @@ nav svg{width:26px;height:26px;fill:currentColor}
   </div>
   <p class="note">Tu nombre y tu WhatsApp los ve el equipo: así pueden elegirte al tocar "Solicitar". Escribe el número con código de país, sin + ni espacios.</p>
   <h2>Catálogo de clientes</h2>
+  <div class="group">
+    <label>Contacto por WhatsApp<select id="contactoCat" disabled><option value="">Nadie</select></label>
+  </div>
+  <p id="contactoMsg" class="note" role="status">Los clientes eligen una prenda en el catálogo y le escriben por WhatsApp a esta persona. Si compartes un enlace desde el inventario, te escriben a ti.</p>
   <button onclick="location.href='qr.html'">QR del catálogo para imprimir</button>
   <p class="note">El QR es siempre el mismo: se imprime una vez y los clientes lo escanean en el puesto para ver las prendas.</p>
   <h2>Inteligencia artificial</h2>
@@ -238,6 +242,13 @@ nav svg{width:26px;height:26px;fill:currentColor}
     <label class="btn tile"><img id="fEtq" alt=""><span>Etiqueta</span><input class="vh" type="file" accept="image/*" data-campo="fotoEtq"></label>
   </div>
   <div class="row3" style="margin-bottom:10px"><button data-quitar="foto" class="mini">Quitar</button><button data-quitar="foto2" class="mini">Quitar</button><button data-quitar="fotoEtq" class="mini">Quitar</button></div>
+  <button id="fIA" style="margin-bottom:6px">Mejorar foto con IA</button>
+  <p id="fIAmsg" class="note" role="status" style="margin:0 0 10px"></p>
+  <div id="fIAres" hidden>
+    <div class="row"><figure style="margin:0"><img id="fIAantes" alt="Foto actual" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"><figcaption class="note" style="margin:4px 0 0">Antes</figcaption></figure><figure style="margin:0"><img id="fIAdesp" alt="Foto mejorada con IA" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"><figcaption class="note" style="margin:4px 0 0">Después</figcaption></figure></div>
+    <p class="note" style="margin:6px 0 10px"><b>Antes de usarla, compárala con la prenda real:</b> mismo color, mismo logo y mismos detalles, y sin etiqueta de precio.</p>
+    <div class="row" style="margin-bottom:12px"><button id="fIAusar" class="primary">Usar</button><button id="fIAno">Descartar</button></div>
+  </div>
   <h2 style="margin-left:0">Más fotos nuestras</h2>
   <div class="row3" id="fExtras"></div>
   <label class="btn" id="fMasL">Agregar fotos<input class="vh" type="file" accept="image/*" multiple data-campo="extras"></label>
@@ -652,6 +663,46 @@ const pintarFotos = () => { const it = fotosDe(); for (const [id, c] of [['fPren
   const ex = it?.extras || [];
   $('fExtras').innerHTML = ex.map((u, n) => `<div><img src="${esc(u)}" alt="Foto adicional ${n + 1}" style="display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:6px"><button class="mini" data-x="${n}">Quitar</button></div>`).join('');
   $('fMasL').hidden = ex.length >= MAX_EXTRAS;
+  $('fIA').hidden = !it?.foto; $('fIAres').hidden = true; $('fIAmsg').textContent = ''; mejora = '';
+};
+// ---- mejorar "Nuestra foto" con el modelo de imagen de Gemini (Nano Banana 2). Puede cambiar el color: siempre se revisa antes de usar.
+const MODELO_IMG = 'gemini-3.1-flash-image';
+let mejora = '';
+const promptIA = it => 'Edita esta foto de una prenda para un catálogo de tienda. Fondo liso gris perla #E6E9EF, luz de estudio suave y pareja, prenda centrada, de frente y entera. Formato cuadrado 1:1. Deja libre la esquina superior derecha: ahí va el precio. ' +
+  'Fidelidad estricta a la prenda real: no cambies forma, corte, logos, letras, costuras, cierres ni botones; no agregues ni quites nada. ' +
+  (it.color ? `Color exacto: ${it.color}. Mantén el mismo tono de la foto; no lo oscurezcas ni lo aclares. ` : 'Mantén exactamente el mismo color y tono de la foto; no lo oscurezcas ni lo aclares. ') +
+  'Quita etiquetas colgantes, stickers y etiquetas de precio.';
+$('fIA').onclick = async () => {
+  const it = fotosDe(); if (!it?.foto) return;
+  if (!cfg.key) { $('fIAmsg').textContent = 'Falta la API key de Gemini. Agrégala en Ajustes.'; return }
+  const [, mime, data] = it.foto.match(/^data:(.+?);base64,(.+)$/) || [];
+  if (!data) { $('fIAmsg').textContent = 'No se pudo leer la foto. Vuelve a subirla e inténtalo otra vez.'; return }
+  $('fIA').disabled = true; $('fIAres').hidden = true; $('fIAmsg').textContent = 'Mejorando foto… tarda unos 20 segundos.';
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO_IMG}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: promptIA(it) }, { inline_data: { mime_type: mime, data } }] }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1' } } })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || 'Error ' + r.status);
+    const p = (j.candidates?.[0]?.content?.parts || []).map(p => p.inlineData || p.inline_data).find(Boolean);
+    if (!p) throw new Error('La IA no devolvió una imagen. Prueba otra vez.');
+    const img = new Image(); img.src = `data:${p.mimeType || p.mime_type};base64,${p.data}`; await img.decode();
+    if (fotosId !== it.id || !$('fotos').open) return; // se cerró o se abrió otra prenda mientras esperaba
+    mejora = resize(img, FOTO_MAX, .8);
+    $('fIAantes').src = it.foto; $('fIAdesp').src = mejora; $('fIAres').hidden = false; $('fIAmsg').textContent = '';
+  } catch (e) { $('fIAmsg').textContent = 'No se pudo mejorar: ' + e.message }
+  finally { $('fIA').disabled = false }
+};
+$('fIAno').onclick = () => { mejora = ''; $('fIAres').hidden = true };
+$('fIAusar').onclick = () => {
+  const it = fotosDe(); if (!it || !mejora) return;
+  const ex = it.extras || [];
+  if (ex.length < MAX_EXTRAS) it.extras = [...ex, it.foto]; // la original queda en "Más fotos", para volver atrás
+  else if (!confirm('No queda espacio en "Más fotos" para guardar la foto original. ¿Reemplazarla igual?')) return;
+  it.foto = mejora; it.fv = Date.now(); it._pf = true;
+  saveItems(it); pintarFotos(); render();
 };
 $('fotos').onchange = async e => {
   const archivos = [...(e.target.files || [])], f = archivos[0], campo = e.target.dataset.campo; e.target.value = ''; if (!f || !campo) return;
